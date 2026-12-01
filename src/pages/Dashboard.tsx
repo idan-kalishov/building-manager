@@ -78,6 +78,32 @@ function formatTaskDate(dateStr: string) {
   return `${day}-${month}-${year}`;
 }
 
+function formatTaskCreatedAt(value: unknown) {
+  let date: Date;
+
+  if (value instanceof Date) {
+    date = value;
+  } else if (typeof value === "string" || typeof value === "number") {
+    date = new Date(value);
+  } else if (
+    typeof value === "object" &&
+    value !== null &&
+    "toDate" in value &&
+    typeof value.toDate === "function"
+  ) {
+    date = value.toDate();
+  } else {
+    return null;
+  }
+
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleString("he-IL", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+  });
+}
+
 const EMPTY_TASK: Partial<Task> = {
   priority: "medium",
   updates: [],
@@ -330,8 +356,10 @@ export default function Dashboard() {
     }
 
     return [...filtered].sort((a, b) => {
-      const aDueDate = a.dueDate || "9999-12-31";
-      const bDueDate = b.dueDate || "9999-12-31";
+      if (!a.dueDate && b.dueDate) return -1;
+      if (a.dueDate && !b.dueDate) return 1;
+      const aDueDate = a.dueDate || "";
+      const bDueDate = b.dueDate || "";
       return (
         aDueDate.localeCompare(bDueDate) ||
         (a.title || "").localeCompare(b.title || "", "he")
@@ -508,6 +536,7 @@ export default function Dashboard() {
             : PRIORITY_CONFIG.medium;
           const overdue = isOverdue(task.dueDate, task.done);
           const today = isToday(task.dueDate);
+          const createdAt = formatTaskCreatedAt(task.createdAt);
           const isExpanded = expandedTaskId === task.id;
           const hasUpdates = task.updates && task.updates.length > 0;
           const showAddForm = showAddUpdateForTask === task.id;
@@ -605,13 +634,27 @@ export default function Dashboard() {
                   <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {task.description && (
                       <div className="rounded-xl border border-gray-100 bg-white p-3 sm:col-span-2 lg:col-span-3">
-                        <p className="mb-1 text-sm font-semibold text-gray-500">
-                          פירוט
-                        </p>
+                        <div className="mb-1 flex flex-wrap items-center justify-start gap-x-2 gap-y-1">
+                          {createdAt && (
+                            <span dir="ltr" className="text-sm text-gray-500">
+                              {createdAt}
+                            </span>
+                          )}
+                          <p className="text-sm font-semibold text-gray-500">
+                            פירוט:
+                          </p>
+                        </div>
                         <p className="whitespace-pre-wrap text-base leading-relaxed text-gray-800">
                           {task.description}
                         </p>
                       </div>
+                    )}
+                    {createdAt && !task.description && (
+                      <p className="text-right text-sm text-gray-500 sm:col-span-2 lg:col-span-3">
+                        <span dir="ltr" className="inline-block">
+                          {createdAt}
+                        </span>
+                      </p>
                     )}
                     {task.dueDate && (
                       <div className="rounded-xl border border-gray-100 bg-white p-3">

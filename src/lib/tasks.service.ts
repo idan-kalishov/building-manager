@@ -8,15 +8,13 @@ import {
   doc,
   onSnapshot,
   serverTimestamp,
-  query,
-  orderBy,
 } from "firebase/firestore";
 import type { Task } from "../types";
 
 const COL = "tasks";
 
 export const subscribeTasks = (cb: (tasks: Task[]) => void) =>
-  onSnapshot(query(collection(db, COL), orderBy("dueDate", "asc")), (snap) =>
+  onSnapshot(collection(db, COL), (snap) =>
     cb(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Task)),
   );
 
