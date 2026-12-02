@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 interface DueDatePickerProps {
   value: string;
   onChange: (value: string) => void;
+  compact?: boolean;
 }
 
 const WEEKDAYS = ["א", "ב", "ג", "ד", "ה", "ו", "ש"];
@@ -21,7 +22,11 @@ function formatDate(date: Date) {
   return `${year}-${month}-${day}`;
 }
 
-export default function DueDatePicker({ value, onChange }: DueDatePickerProps) {
+export default function DueDatePicker({
+  value,
+  onChange,
+  compact = false,
+}: DueDatePickerProps) {
   const selectedDate = parseDate(value);
   const [open, setOpen] = useState(false);
   const [visibleMonth, setVisibleMonth] = useState(
@@ -80,11 +85,25 @@ export default function DueDatePicker({ value, onChange }: DueDatePickerProps) {
         }}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="w-full border rounded-lg px-3 py-3 text-lg text-right focus:outline-none focus:ring-2 focus:ring-blue-300"
+        aria-label={
+          compact
+            ? value
+              ? `שינוי תאריך יעד, תאריך נוכחי ${value}`
+              : "בחירת תאריך יעד"
+            : undefined
+        }
+        title={compact ? "שינוי תאריך יעד" : undefined}
+        className={
+          compact
+            ? "flex h-11 w-11 items-center justify-center rounded-lg border border-orange-300 bg-orange-50 text-xl text-orange-700 hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300"
+            : "w-full rounded-lg border px-3 py-3 text-lg text-right focus:outline-none focus:ring-2 focus:ring-blue-300"
+        }
       >
-        {selectedDate
-          ? selectedDate.toLocaleDateString("he-IL")
-          : "בחר תאריך..."}
+        {compact
+          ? "📅"
+          : selectedDate
+            ? selectedDate.toLocaleDateString("he-IL")
+            : "בחר תאריך..."}
       </button>
 
       {open && (

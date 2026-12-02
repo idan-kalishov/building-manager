@@ -214,6 +214,16 @@ export default function Dashboard() {
     await updateTask(task.id!, { done: !task.done });
   };
 
+  const handleTaskDueDateChange = async (task: Task, dueDate: string) => {
+    if (!task.id) return;
+    try {
+      await updateTask(task.id, { dueDate });
+    } catch (error) {
+      console.error("Failed to update task due date", error);
+      alert("עדכון תאריך היעד נכשל. נסו שוב.");
+    }
+  };
+
   const handleDelete = (task: Task) => setConfirm({ type: "delete", task });
   const handleDoneClick = (task: Task) => setConfirm({ type: "done", task });
 
@@ -560,7 +570,7 @@ export default function Dashboard() {
                 </span>
               </div>
               <div
-                className={`min-w-0 overflow-hidden rounded-2xl border bg-white shadow-sm transition-all
+                className={`relative min-w-0 rounded-2xl border bg-white shadow-sm transition-all
                 ${overdue ? "border-red-400 bg-red-50/50" : pri.border}
                 ${task.done ? "opacity-50" : ""}`}
               >
@@ -611,6 +621,13 @@ export default function Dashboard() {
                       ↩️ פתח מחדש
                     </button>
                   )}
+                  <DueDatePicker
+                    value={task.dueDate || ""}
+                    onChange={(dueDate) =>
+                      void handleTaskDueDateChange(task, dueDate)
+                    }
+                    compact
+                  />
                   <button
                     onClick={() => openEdit(task)}
                     aria-label="ערוך משימה"
