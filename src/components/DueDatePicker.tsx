@@ -101,11 +101,20 @@ export default function DueDatePicker({
             : "w-full rounded-lg border px-3 py-3 text-lg text-right focus:outline-none focus:ring-2 focus:ring-blue-300"
         }
       >
-        {compact
-          ? "📅 תאריך יעד"
-          : selectedDate
-            ? selectedDate.toLocaleDateString("he-IL")
-            : "בחר תאריך..."}
+        {compact ? (
+          selectedDate ? (
+            <span dir="ltr">
+              {selectedDate.getDate()}.{selectedDate.getMonth() + 1}.
+              {String(selectedDate.getFullYear()).slice(-2)}
+            </span>
+          ) : (
+            "בחר תאריך"
+          )
+        ) : selectedDate ? (
+          selectedDate.toLocaleDateString("he-IL")
+        ) : (
+          "בחר תאריך..."
+        )}
       </button>
 
       {open && (
