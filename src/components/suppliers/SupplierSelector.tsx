@@ -43,6 +43,8 @@ export default function SupplierSelector({
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [newSupplier, setNewSupplier] = useState<Partial<Supplier>>({
     name: "",
     phone: "",
@@ -65,11 +67,19 @@ export default function SupplierSelector({
     return suppliers.filter(
       (s) =>
         s.name.toLowerCase().includes(term) ||
-        s.category?.toLowerCase().includes(term) ||
+        (CATEGORY_LABELS[s.category] || "אחר").toLowerCase().includes(term) ||
         s.contactPerson?.toLowerCase().includes(term) ||
-        s.phone.includes(term),
+        s.phone?.includes(term),
     );
   }, [suppliers, searchTerm]);
+
+  const selectSupplier = (supplier: Supplier) => {
+    if (!supplier.id) return;
+    onSelect(supplier.id, supplier.name);
+    setSearchTerm("");
+    setIsOpen(false);
+    setActiveIndex(0);
+  };
 
   const handleAddSupplier = async () => {
     if (!newSupplier.name || !newSupplier.phone) {
@@ -107,23 +117,97 @@ export default function SupplierSelector({
     <div className={`space-y-2 ${className}`}>
       {/* Select Dropdown */}
       <div className="flex gap-2">
-        <div className="flex-1 relative">
+        <div className="relative flex-1">
           <input
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={isOpen}
+            aria-controls="supplier-options-list"
+            aria-activedescendant={
+              isOpen && filteredSuppliers.length
+                ? `supplier-option-${activeIndex}`
+                : undefined
+            }
             type="text"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setActiveIndex(0);
+              setIsOpen(true);
+            }}
+            onFocus={() => setIsOpen(true)}
+            onBlur={() => setIsOpen(false)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setIsOpen(false);
+              if (event.key === "ArrowDown" && filteredSuppliers.length) {
+                event.preventDefault();
+                setIsOpen(true);
+                setActiveIndex((index) =>
+                  Math.min(index + 1, filteredSuppliers.length - 1),
+                );
+              }
+              if (event.key === "ArrowUp" && filteredSuppliers.length) {
+                event.preventDefault();
+                setActiveIndex((index) => Math.max(index - 1, 0));
+              }
+              if (event.key === "Enter" && isOpen && filteredSuppliers.length) {
+                event.preventDefault();
+                selectSupplier(filteredSuppliers[activeIndex]);
+              }
+              if (event.key === "Backspace" && !searchTerm && selectedSupplierId) {
+                onSelect("", "");
+              }
+            }}
             placeholder={placeholder}
-            className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
-            list="suppliers-list"
+            className="w-full rounded-xl border border-gray-300 px-3 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-300"
           />
-          <datalist id="suppliers-list">
-            {filteredSuppliers.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} - {s.phone}{" "}
-                {s.category && `(${CATEGORY_LABELS[s.category] || "אחר"})`}
-              </option>
-            ))}
-          </datalist>
+          {isOpen && (
+            <div
+              id="supplier-options-list"
+              role="listbox"
+              className="absolute right-0 top-full z-40 mt-2 max-h-64 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-lg"
+            >
+              {filteredSuppliers.length ? (
+                filteredSuppliers.map((supplier, index) => (
+                  <button
+                    id={`supplier-option-${index}`}
+                    key={supplier.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === activeIndex}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onClick={() => selectSupplier(supplier)}
+                    className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-right transition-colors ${
+                      index === activeIndex
+                        ? "bg-blue-50 text-blue-900"
+                        : "text-gray-800 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-semibold">
+                        {supplier.name}
+                      </span>
+                      <span className="mt-0.5 block text-sm text-gray-600">
+                        {CATEGORY_LABELS[supplier.category] || "אחר"}
+                        {supplier.phone ? ` · ${supplier.phone}` : ""}
+                      </span>
+                    </span>
+                    <span
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-100 text-lg"
+                      aria-hidden="true"
+                    >
+                      🔧
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <p className="px-3 py-4 text-center text-base text-gray-500">
+                  לא נמצאו ספקים מתאימים
+                </p>
+              )}
+            </div>
+          )}
         </div>
         <button
           type="button"
@@ -152,6 +236,7 @@ export default function SupplierSelector({
             type="button"
             onClick={() => {
               setSearchTerm("");
+              setIsOpen(false);
               onSelect("", "");
             }}
             className="text-xs text-red-500 hover:text-red-700"
