@@ -118,7 +118,6 @@ const DEFAULT_DRAFT: SupplierDraft = {
   phone: "",
   category: "electricity",
   serviceAreas: [],
-  vehicle: undefined,
   services: [],
   rating: null,
   qualities: [],
@@ -188,12 +187,7 @@ function draftFromSupplier(supplier: Supplier): SupplierDraft {
 }
 
 function getServicesForDraft(draft: Partial<SupplierDraft>): SupplierService[] {
-  const services = draft.services || [];
-  const defaultName = draft.category ? DEFAULT_SERVICES[draft.category] : null;
-  if (!defaultName || services.some((service) => service.serviceName === defaultName)) {
-    return services;
-  }
-  return [{ serviceName: defaultName, price: null }, ...services];
+  return draft.services || [];
 }
 
 function primaryPrice(supplier: Supplier) {
@@ -424,17 +418,42 @@ function SupplierForm({
           <section className="space-y-3 rounded-xl border bg-white p-3">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold">מחירים (₪)</h3>
-              <button
-                type="button"
-                onClick={() =>
-                  patch({
-                    services: [...services, { serviceName: "", price: null }],
-                  })
-                }
-                className="min-h-11 rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50"
-              >
-                + הוסף שירות
-              </button>
+              <div className="flex flex-wrap justify-end gap-1">
+                {DEFAULT_SERVICES[draft.category] &&
+                  !services.some(
+                    (service) =>
+                      service.serviceName === DEFAULT_SERVICES[draft.category],
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patch({
+                          services: [
+                            ...services,
+                            {
+                              serviceName: DEFAULT_SERVICES[draft.category]!,
+                              price: null,
+                            },
+                          ],
+                        })
+                      }
+                      className="min-h-11 rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                    >
+                      הוסף {DEFAULT_SERVICES[draft.category]}
+                    </button>
+                  )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    patch({
+                      services: [...services, { serviceName: "", price: null }],
+                    })
+                  }
+                  className="min-h-11 rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                >
+                  + הוסף שירות
+                </button>
+              </div>
             </div>
             {services.length === 0 && (
               <p className="text-sm text-gray-500">אין שירותים מוגדרים לקטגוריה זו</p>
@@ -804,9 +823,7 @@ function ImportSuppliers({
       ...row,
       category: row.category,
       phone: row.phone,
-      services: DEFAULT_SERVICES[row.category]
-        ? [{ serviceName: DEFAULT_SERVICES[row.category]!, price: null }]
-        : [],
+      services: [],
     });
   }
 

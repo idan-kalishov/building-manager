@@ -17,6 +17,24 @@ import type { Supplier } from "../types";
 
 const COL = "suppliers";
 
+function stripUndefined(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripUndefined);
+  }
+  if (
+    value &&
+    typeof value === "object" &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    return Object.fromEntries(
+      Object.entries(value).flatMap(([key, item]) =>
+        item === undefined ? [] : [[key, stripUndefined(item)]],
+      ),
+    );
+  }
+  return value;
+}
+
 export const subscribeSuppliers = (
   cb: (suppliers: Supplier[]) => void,
   onError?: (error: Error) => void,
@@ -38,7 +56,7 @@ export const subscribeSuppliers = (
 
 export const addSupplier = async (data: Omit<Supplier, "id">) => {
   const docRef = await addDoc(collection(db, COL), {
-    ...data,
+    ...(stripUndefined(data) as Omit<Supplier, "id">),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     isActive: true,
@@ -49,7 +67,7 @@ export const addSupplier = async (data: Omit<Supplier, "id">) => {
 
 export const updateSupplier = (id: string, data: Partial<Supplier>) =>
   updateDoc(doc(db, COL, id), {
-    ...data,
+    ...(stripUndefined(data) as Partial<Supplier>),
     updatedAt: serverTimestamp(),
   });
 
