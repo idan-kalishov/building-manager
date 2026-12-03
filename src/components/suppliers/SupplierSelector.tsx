@@ -4,9 +4,12 @@ import { subscribeSuppliers, addSupplier } from "../../lib/suppliers.service";
 import type { Supplier, SupplierCategory } from "../../types";
 
 const CATEGORY_LABELS: Record<SupplierCategory, string> = {
-  elevator: "מעליות",
   electricity: "חשמל",
   plumbing: "אינסטלציה",
+  locksmith: "מנעולנים",
+  intercom: "טכנאי אינטרקום",
+  sewage: "ביובית",
+  elevator: "מעליות",
   cleaning: "ניקיון",
   gardening: "גינון",
   security: "אבטחה",

@@ -135,9 +135,12 @@ export interface Building {
 // types.ts - הוסף את זה בסוף הקובץ
 
 export type SupplierCategory =
-  | "elevator" // מעליות
   | "electricity" // חשמל
   | "plumbing" // אינסטלציה
+  | "locksmith" // מנעולנות
+  | "intercom" // אינטרקום
+  | "sewage" // ביובית
+  | "elevator" // מעליות
   | "cleaning" // ניקיון
   | "gardening" // גינון
   | "security" // אבטחה
@@ -145,6 +148,13 @@ export type SupplierCategory =
   | "air_conditioning" // מיזוג
   | "it" // IT
   | "other"; // אחר
+
+export type SupplierQuality =
+  | "professional"
+  | "affordable"
+  | "reliable"
+  | "fast"
+  | "saturday";
 
 export interface Supplier {
   id?: string;
@@ -155,11 +165,16 @@ export interface Supplier {
   category: SupplierCategory;
   contactPerson?: string;
   notes?: string;
+  details?: { id: string; label: string; value: string }[];
+  serviceAreas?: string[];
+  vehicle?: "motorcycle" | "car" | "both";
+  services?: { serviceName: string; price: number | null }[];
   website?: string;
   createdAt?: any;
   updatedAt?: any;
   isActive?: boolean;
-  rating?: 1 | 2 | 3 | 4 | 5;
+  rating?: 1 | 2 | 3 | 4 | 5 | null;
+  qualities?: (SupplierQuality | "fast" | "saturday")[];
   tasksCount?: number; // מספר משימות מקושרות
 }
 

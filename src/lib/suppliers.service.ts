@@ -17,7 +17,10 @@ import type { Supplier } from "../types";
 
 const COL = "suppliers";
 
-export const subscribeSuppliers = (cb: (suppliers: Supplier[]) => void) =>
+export const subscribeSuppliers = (
+  cb: (suppliers: Supplier[]) => void,
+  onError?: (error: Error) => void,
+) =>
   onSnapshot(
     query(collection(db, COL), orderBy("name", "asc")),
     (snap) => {
@@ -29,6 +32,7 @@ export const subscribeSuppliers = (cb: (suppliers: Supplier[]) => void) =>
     },
     (error) => {
       console.error("Error fetching suppliers:", error);
+      onError?.(error);
     },
   );
 
