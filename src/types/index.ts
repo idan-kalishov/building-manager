@@ -140,13 +140,19 @@ export type SupplierCategory =
   | "locksmith" // מנעולנות
   | "intercom" // אינטרקום
   | "sewage" // ביובית
+  | "glazier" // זגג
+  | "metalworker" // מסגר
+  | "pumps" // משאבות
+  | "fire_safety" // כיבוי אש
+  | "pest_control" // הדברה
+  | "waterproofing" // איטום וגגות
+  | "gates_doors" // שערים ודלתות
+  | "gas" // גז
   | "elevator" // מעליות
   | "cleaning" // ניקיון
   | "gardening" // גינון
   | "security" // אבטחה
   | "construction" // בניה
-  | "air_conditioning" // מיזוג
-  | "it" // IT
   | "other"; // אחר
 
 export type SupplierQuality =

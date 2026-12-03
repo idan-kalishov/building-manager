@@ -23,13 +23,19 @@ const CATEGORY_LABELS: Record<SupplierCategory, string> = {
   locksmith: "מנעולנים",
   intercom: "טכנאי אינטרקום",
   sewage: "ביובית",
+  glazier: "זגג",
+  metalworker: "מסגר",
+  pumps: "איש משאבות",
+  fire_safety: "כיבוי אש",
+  pest_control: "הדברה",
+  waterproofing: "איטום וגגות",
+  gates_doors: "שערים ודלתות",
+  gas: "טכנאי גז",
   elevator: "מעליות",
   cleaning: "ניקיון",
   gardening: "גינון",
   security: "אבטחה",
   construction: "בניה",
-  air_conditioning: "מיזוג אוויר",
-  it: "IT",
   other: "אחר",
 };
 
@@ -40,13 +46,19 @@ const CATEGORY_ORDER: (SupplierCategory | "all")[] = [
   "locksmith",
   "intercom",
   "sewage",
+  "glazier",
+  "metalworker",
+  "pumps",
+  "fire_safety",
+  "pest_control",
+  "waterproofing",
+  "gates_doors",
+  "gas",
   "elevator",
   "cleaning",
   "gardening",
   "security",
   "construction",
-  "air_conditioning",
-  "it",
   "other",
 ];
 
@@ -56,13 +68,19 @@ const CATEGORY_COLORS: Record<SupplierCategory, string> = {
   locksmith: "bg-orange-100 text-orange-900",
   intercom: "bg-indigo-100 text-indigo-900",
   sewage: "bg-teal-100 text-teal-900",
+  glazier: "bg-sky-100 text-sky-900",
+  metalworker: "bg-slate-200 text-slate-900",
+  pumps: "bg-blue-100 text-blue-900",
+  fire_safety: "bg-red-100 text-red-900",
+  pest_control: "bg-lime-100 text-lime-900",
+  waterproofing: "bg-stone-200 text-stone-900",
+  gates_doors: "bg-orange-100 text-orange-900",
+  gas: "bg-yellow-100 text-yellow-900",
   elevator: "bg-blue-100 text-blue-900",
   cleaning: "bg-green-100 text-green-900",
   gardening: "bg-emerald-100 text-emerald-900",
   security: "bg-red-100 text-red-900",
   construction: "bg-amber-100 text-amber-900",
-  air_conditioning: "bg-purple-100 text-purple-900",
-  it: "bg-violet-100 text-violet-900",
   other: "bg-gray-100 text-gray-800",
 };
 
@@ -127,7 +145,8 @@ function toWhatsAppPhone(phone: string) {
 }
 
 function normalizeSupplier(supplier: Supplier): Supplier {
-  const legacy = supplier as Supplier & {
+  const legacy = supplier as Omit<Supplier, "category"> & {
+    category: string;
     serviceArea?: string;
     vehicle?: string;
     servicePrices?: Record<string, number | null>;
@@ -149,6 +168,10 @@ function normalizeSupplier(supplier: Supplier): Supplier {
       : undefined;
   return {
     ...supplier,
+    category:
+      legacy.category === "air_conditioning" || legacy.category === "it"
+        ? "other"
+        : (legacy.category as SupplierCategory),
     services,
     serviceAreas: serviceArea,
     vehicle,
@@ -989,6 +1012,13 @@ export default function Suppliers() {
           supplier.notes,
           supplier.contactPerson,
           supplier.email,
+          CATEGORY_LABELS[supplier.category],
+          ...(supplier.services || []).map((service) => service.serviceName),
+          ...(supplier.serviceAreas || []),
+          ...(supplier.details || []).flatMap((detail) => [
+            detail.label,
+            detail.value,
+          ]),
         ]
           .filter(Boolean)
           .some((value) => value!.toLocaleLowerCase("he").includes(term));
@@ -1124,111 +1154,144 @@ export default function Suppliers() {
 
       <div className="mb-3 flex gap-2">
         <label className="relative flex-1">
-          <span className="sr-only">חיפוש ספקים לפי שם, טלפון או הערות</span>
+          <span className="sr-only">חיפוש ספקים לפי שם, טלפון, תחום או הערות</span>
           <input
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="חיפוש שם, טלפון או הערות..."
+            placeholder="חיפוש שם, טלפון, תחום או הערות..."
             className="min-h-12 w-full rounded-xl border bg-white px-4 text-base shadow-sm"
           />
         </label>
         <button
+          type="button"
           onClick={() => setShowFilters(true)}
-          className="min-h-12 rounded-xl border bg-white px-4 font-medium shadow-sm md:hidden"
+          aria-label="פתיחת מסנני ספקים"
+          className="min-h-12 shrink-0 rounded-xl border bg-white px-4 font-medium shadow-sm"
         >
           ☷ סינון
         </button>
-        <div className="hidden items-center gap-2 md:flex">
-          <select
-            value={areaFilter}
-            onChange={(event) => setAreaFilter(event.target.value)}
-            aria-label="סינון לפי אזור"
-            className="min-h-12 rounded-xl border bg-white px-3"
-          >
-            <option value="all">כל האזורים</option>
-            <option value="כל הארץ">כל הארץ</option>
-            {AREAS.map((area) => <option key={area}>{area}</option>)}
-          </select>
-          <select
-            value={vehicleFilter}
-            onChange={(event) => setVehicleFilter(event.target.value)}
-            aria-label="סינון לפי כלי תנועה"
-            className="min-h-12 rounded-xl border bg-white px-3"
-          >
-            <option value="all">כל כלי התנועה</option>
-            <option value="motorcycle">אופנוע</option>
-            <option value="car">רכב</option>
-            <option value="both">שניהם</option>
-          </select>
-          <select
-            value={minRating}
-            onChange={(event) => setMinRating(Number(event.target.value))}
-            aria-label="סינון לפי דירוג מינימלי"
-            className="min-h-12 rounded-xl border bg-white px-3"
-          >
-            <option value={0}>כל הדירוגים</option>
-            {[5, 4, 3, 2, 1].map((rating) => (
-              <option key={rating} value={rating}>{rating}+ כוכבים</option>
-            ))}
-          </select>
-          <select
-            value={qualityFilter}
-            onChange={(event) => setQualityFilter(event.target.value as SupplierQuality | "all")}
-            aria-label="סינון לפי איכות"
-            className="min-h-12 rounded-xl border bg-white px-3"
-          >
-            <option value="all">כל האיכויות</option>
-            {QUALITY_ORDER.map((quality) => (
-              <option key={quality} value={quality}>{QUALITY_LABELS[quality]}</option>
-            ))}
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)}
-            aria-label="סינון לפי סטטוס"
-            className="min-h-12 rounded-xl border bg-white px-3"
-          >
-            <option value="active">פעילים</option>
-            <option value="inactive">לא פעילים</option>
-            <option value="all">כולם</option>
-          </select>
-        </div>
       </div>
 
-      <div className="sticky top-0 z-30 -mx-3 mb-4 border-y bg-gray-50/95 px-3 py-2 backdrop-blur sm:-mx-5 sm:px-5">
-        <nav
-          aria-label="סינון לפי קטגוריה"
-          className="flex snap-x snap-mandatory gap-2 overflow-x-auto whitespace-nowrap pb-1 md:flex-wrap md:overflow-visible"
-        >
-          {CATEGORY_ORDER.map((category) => {
-            const label = category === "all" ? "הכל" : CATEGORY_LABELS[category];
-            const count = counts[category];
-            const selected = filter === category;
-            return (
-              <button
-                key={category}
-                type="button"
-                onClick={() => setFilter(category)}
-                aria-pressed={selected}
-                className={`flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors ${
-                  selected
-                    ? "border-blue-700 bg-blue-700 text-white"
-                    : "border-gray-200 bg-white text-gray-700 hover:bg-blue-50"
-                }`}
-              >
-                {label}
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-xs ${
-                    selected ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"
+      <div className="sticky top-0 z-30 -mx-3 mb-4 border-y bg-gray-50/95 px-3 py-3 backdrop-blur sm:-mx-5 sm:px-5">
+        <div className="flex items-center gap-2">
+          <span className="hidden shrink-0 text-sm font-medium text-gray-500 sm:block">
+            תחום:
+          </span>
+          <nav
+            aria-label="סינון לפי תחום"
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-2 sm:flex-nowrap"
+          >
+            {(["all", "electricity", "plumbing"] as const).map((category) => {
+              const label =
+                category === "all" ? "הכל" : CATEGORY_LABELS[category];
+              const icon =
+                category === "electricity"
+                  ? "⚡"
+                  : category === "plumbing"
+                    ? "🔧"
+                    : "";
+              const selected = filter === category;
+              return (
+                <button
+                  key={category}
+                  type="button"
+                  onClick={() => setFilter(category)}
+                  aria-pressed={selected}
+                  className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold transition-colors ${
+                    selected
+                      ? "border-blue-700 bg-blue-700 text-white shadow-sm"
+                      : "border-gray-200 bg-white text-gray-700 hover:bg-blue-50"
                   }`}
                 >
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
+                  {icon && <span aria-hidden="true">{icon}</span>}
+                  {label}
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-xs ${
+                      selected
+                        ? "bg-white/20 text-white"
+                        : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    {counts[category]}
+                  </span>
+                </button>
+              );
+            })}
+            <label className="relative min-w-0 basis-full sm:basis-auto sm:flex-none">
+              <span className="sr-only">בחירת תחום נוסף</span>
+              <select
+                value={
+                  filter !== "all" &&
+                  filter !== "electricity" &&
+                  filter !== "plumbing"
+                    ? filter
+                    : ""
+                }
+                onChange={(event) =>
+                  setFilter(
+                    (event.target.value || "all") as SupplierCategory | "all",
+                  )
+                }
+                aria-label="בחירת תחום נוסף"
+                className={`min-h-11 w-full min-w-0 rounded-xl border px-3 text-sm font-medium sm:w-56 ${
+                  filter !== "all" &&
+                  filter !== "electricity" &&
+                  filter !== "plumbing"
+                    ? "border-blue-700 bg-blue-50 text-blue-900"
+                    : "border-gray-200 bg-white text-gray-700"
+                }`}
+              >
+                <option value="">עוד תחומים...</option>
+                <optgroup label="בעלי מקצוע">
+                  {[
+                    "locksmith",
+                    "intercom",
+                    "sewage",
+                    "glazier",
+                    "metalworker",
+                    "pumps",
+                    "fire_safety",
+                    "pest_control",
+                    "gas",
+                  ].map((category) => (
+                    <option key={category} value={category}>
+                      {CATEGORY_LABELS[category as SupplierCategory]} ·{" "}
+                      {counts[category as SupplierCategory]}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="תחזוקת הבניין">
+                  {[
+                    "elevator",
+                    "cleaning",
+                    "gardening",
+                    "security",
+                    "construction",
+                    "waterproofing",
+                    "gates_doors",
+                    "other",
+                  ].map((category) => (
+                    <option key={category} value={category}>
+                      {CATEGORY_LABELS[category as SupplierCategory]} ·{" "}
+                      {counts[category as SupplierCategory]}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+            </label>
+          </nav>
+          {filter !== "all" && (
+            <button
+              type="button"
+              onClick={() => setFilter("all")}
+              aria-label="נקה סינון תחום"
+              className="hidden min-h-11 shrink-0 rounded-lg px-2 text-sm text-gray-600 hover:bg-gray-200 sm:block"
+            >
+              נקה
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="mb-3 flex items-center justify-between">

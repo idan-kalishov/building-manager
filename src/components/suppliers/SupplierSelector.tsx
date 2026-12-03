@@ -9,13 +9,19 @@ const CATEGORY_LABELS: Record<SupplierCategory, string> = {
   locksmith: "מנעולנים",
   intercom: "טכנאי אינטרקום",
   sewage: "ביובית",
+  glazier: "זגג",
+  metalworker: "מסגר",
+  pumps: "איש משאבות",
+  fire_safety: "כיבוי אש",
+  pest_control: "הדברה",
+  waterproofing: "איטום וגגות",
+  gates_doors: "שערים ודלתות",
+  gas: "טכנאי גז",
   elevator: "מעליות",
   cleaning: "ניקיון",
   gardening: "גינון",
   security: "אבטחה",
   construction: "בניה",
-  air_conditioning: "מיזוג אוויר",
-  it: "IT",
   other: "אחר",
 };
 
@@ -114,7 +120,7 @@ export default function SupplierSelector({
             {filteredSuppliers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} - {s.phone}{" "}
-                {s.category && `(${CATEGORY_LABELS[s.category]})`}
+                {s.category && `(${CATEGORY_LABELS[s.category] || "אחר"})`}
               </option>
             ))}
           </datalist>
@@ -138,7 +144,7 @@ export default function SupplierSelector({
             </span>
             {selectedSupplier.category && (
               <span className="text-xs text-gray-500 mr-2">
-                🏷️ {CATEGORY_LABELS[selectedSupplier.category]}
+                🏷️ {CATEGORY_LABELS[selectedSupplier.category] || "אחר"}
               </span>
             )}
           </div>
