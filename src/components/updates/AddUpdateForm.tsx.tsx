@@ -4,7 +4,9 @@ import type { Technician, TaskUpdate } from "../../types";
 
 interface AddUpdateFormProps {
   currentDueDate?: string;
-  onAddUpdate: (update: Omit<TaskUpdate, "id" | "timestamp">) => void;
+  onAddUpdate: (
+    update: Omit<TaskUpdate, "id" | "timestamp">,
+  ) => Promise<void> | void;
   onCancel?: () => void;
 }
 
@@ -19,30 +21,44 @@ export default function AddUpdateForm({
   const [message, setMessage] = useState("");
   const [updateDueDate, setUpdateDueDate] = useState(false);
   const [newDueDate, setNewDueDate] = useState(currentDueDate || "");
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  const submitUpdate = () => {
+  const submitUpdate = async () => {
     if (!message.trim()) {
       alert("אנא הזן תוכן עדכון");
       return;
     }
 
-    onAddUpdate({
-      technician,
-      message: message.trim(),
-      ...(updateDueDate && currentDueDate ? { oldDueDate: currentDueDate } : {}),
-      ...(updateDueDate && newDueDate ? { newDueDate } : {}),
-    });
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveError("");
 
-    // Reset form
-    setMessage("");
-    setTechnician("גדי");
-    setUpdateDueDate(false);
-    setNewDueDate(currentDueDate || "");
+    try {
+      await onAddUpdate({
+        technician,
+        message: message.trim(),
+        ...(updateDueDate && currentDueDate
+          ? { oldDueDate: currentDueDate }
+          : {}),
+        ...(updateDueDate && newDueDate ? { newDueDate } : {}),
+      });
+
+      setMessage("");
+      setTechnician("גדי");
+      setUpdateDueDate(false);
+      setNewDueDate(currentDueDate || "");
+    } catch (error) {
+      console.error("Failed to save task update", error);
+      setSaveError("שמירת העדכון נכשלה. נסו שוב.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    submitUpdate();
+    void submitUpdate();
   };
 
   return (
@@ -76,9 +92,13 @@ export default function AddUpdateForm({
         value={message}
         onChange={(e) => setMessage(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (
+            e.key === "Enter" &&
+            !e.shiftKey &&
+            !e.nativeEvent.isComposing
+          ) {
             e.preventDefault();
-            submitUpdate();
+            void submitUpdate();
           }
         }}
         placeholder="למשל: בדקתי את המעלית, תקלה במנוע... או: תיקון הושלם, מחכה לאישור..."
@@ -110,14 +130,27 @@ export default function AddUpdateForm({
           required
         />
       )}
+      {saveError && (
+        <p role="alert" className="text-sm text-red-600">
+          {saveError}
+        </p>
+      )}
 
       {/* Buttons */}
       <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="flex-1 rounded-lg bg-blue-600 px-4 py-3 text-base font-medium text-white hover:bg-blue-700 disabled:cursor-wait disabled:opacity-60"
+        >
+          {isSaving ? "שומר..." : "שמור עדכון"}
+        </button>
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            className="w-full px-4 py-2 border rounded-lg text-gray-600 hover:bg-gray-50 text-sm"
+            disabled={isSaving}
+            className="rounded-lg border px-4 py-3 text-base text-gray-600 hover:bg-gray-50 disabled:opacity-60"
           >
             ביטול
           </button>

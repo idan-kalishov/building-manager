@@ -603,12 +603,12 @@ export default function Dashboard() {
                 </button>
 
                 {/* Actions */}
-                <div className="col-span-2 flex items-center justify-end gap-2 border-t border-gray-100 pt-2 md:col-span-1 md:border-0 md:pt-0">
+                <div className="col-span-2 flex flex-wrap items-center justify-end gap-1.5 border-t border-gray-100 pt-2 md:col-span-1 md:gap-2 md:border-0 md:pt-0">
                   {!task.done ? (
                     <button
                       onClick={() => handleDoneClick(task)}
                       aria-label="סיים משימה"
-                      className="rounded-lg bg-green-600 px-3 py-3 text-base font-semibold text-white transition-colors hover:bg-green-700"
+                      className="rounded-lg bg-slate-600 px-2.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-slate-700 md:px-3 md:py-2.5"
                     >
                       ✓ סיים
                     </button>
@@ -616,7 +616,7 @@ export default function Dashboard() {
                     <button
                       onClick={() => toggleDone(task)}
                       aria-label="פתח משימה מחדש"
-                      className="rounded-lg border border-gray-300 px-3 py-3 text-base text-gray-600 hover:bg-gray-50"
+                      className="rounded-lg border border-gray-300 px-2.5 py-2 text-sm text-gray-600 hover:bg-gray-50 md:px-3 md:py-2.5"
                     >
                       ↩️ פתח מחדש
                     </button>
@@ -631,14 +631,14 @@ export default function Dashboard() {
                   <button
                     onClick={() => openEdit(task)}
                     aria-label="ערוך משימה"
-                    className="rounded-lg border border-blue-300 px-3 py-3 text-base text-blue-700 hover:bg-blue-50"
+                    className="rounded-lg border border-blue-300 px-2.5 py-2 text-sm text-blue-700 hover:bg-blue-50 md:px-3 md:py-2.5"
                   >
                     ✏️
                   </button>
                   <button
                     onClick={() => handleDelete(task)}
                     aria-label="מחק משימה"
-                    className="rounded-lg border border-red-300 px-3 py-3 text-base text-red-600 hover:bg-red-50"
+                    className="rounded-lg border border-red-300 px-2.5 py-2 text-sm text-red-600 hover:bg-red-50 md:px-3 md:py-2.5"
                   >
                     🗑️
                   </button>

@@ -33,6 +33,8 @@ export default function DueDatePicker({
     () => selectedDate || new Date(),
   );
   const containerRef = useRef<HTMLDivElement>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const ignoreNextDayClick = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -95,12 +97,12 @@ export default function DueDatePicker({
         title={compact ? "שינוי תאריך יעד" : undefined}
         className={
           compact
-            ? "flex h-11 w-11 items-center justify-center rounded-lg border border-orange-300 bg-orange-50 text-xl text-orange-700 hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300"
+            ? "inline-flex h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-orange-300 bg-orange-50 px-2 text-sm font-medium text-orange-800 hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-orange-300 sm:text-base"
             : "w-full rounded-lg border px-3 py-3 text-lg text-right focus:outline-none focus:ring-2 focus:ring-blue-300"
         }
       >
         {compact
-          ? "📅"
+          ? "📅 תאריך יעד"
           : selectedDate
             ? selectedDate.toLocaleDateString("he-IL")
             : "בחר תאריך..."}
@@ -111,7 +113,26 @@ export default function DueDatePicker({
           role="dialog"
           aria-label="בחירת תאריך יעד"
           dir="rtl"
-          className="absolute right-0 top-full z-20 mt-2 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-lg"
+          onTouchStart={(event) => {
+            ignoreNextDayClick.current = false;
+            const touch = event.touches[0];
+            touchStart.current = touch
+              ? { x: touch.clientX, y: touch.clientY }
+              : null;
+          }}
+          onTouchEnd={(event) => {
+            if (touchStart.current === null) return;
+            const touch = event.changedTouches[0];
+            if (!touch) return;
+            const deltaX = touch.clientX - touchStart.current.x;
+            const deltaY = touch.clientY - touchStart.current.y;
+            if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY)) {
+              changeMonth(deltaX < 0 ? 1 : -1);
+              ignoreNextDayClick.current = true;
+            }
+            touchStart.current = null;
+          }}
+          className="fixed left-4 right-4 top-1/2 z-50 mx-auto w-auto max-w-sm -translate-y-1/2 rounded-xl border border-gray-200 bg-white p-3 shadow-xl sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 sm:max-w-none sm:translate-y-0"
         >
           <div className="mb-3 flex items-center justify-between">
             <button
@@ -155,6 +176,10 @@ export default function DueDatePicker({
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => {
+                    if (ignoreNextDayClick.current) {
+                      ignoreNextDayClick.current = false;
+                      return;
+                    }
                     onChange(date);
                     setOpen(false);
                   }}
