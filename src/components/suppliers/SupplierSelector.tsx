@@ -1,7 +1,14 @@
 // components/SupplierSelector.tsx
 import { useState, useEffect, useMemo } from "react";
-import { subscribeSuppliers, addSupplier } from "../../lib/suppliers.service";
+import {
+  subscribeSupplierCategories,
+  subscribeSuppliers,
+  addSupplier,
+} from "../../lib/suppliers.service";
 import type { Supplier, SupplierCategory } from "../../types";
+import { normalizeSupplierPhone } from "../../lib/supplierUtils";
+import CategoryCombobox from "./CategoryCombobox";
+import type { CategoryOption } from "./CategoryCombobox";
 
 const CATEGORY_LABELS: Record<SupplierCategory, string> = {
   electricity: "חשמל",
@@ -33,6 +40,9 @@ interface SupplierSelectorProps {
   placeholder?: string;
 }
 
+const getCategoryLabel = (category: string) =>
+  CATEGORY_LABELS[category as SupplierCategory] || category || "אחר";
+
 export default function SupplierSelector({
   selectedSupplierId,
   onSelect,
@@ -41,6 +51,7 @@ export default function SupplierSelector({
   placeholder = "בחר ספק...",
 }: SupplierSelectorProps) {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [savedCategories, setSavedCategories] = useState<string[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [isOpen, setIsOpen] = useState(false);
@@ -48,8 +59,9 @@ export default function SupplierSelector({
   const [newSupplier, setNewSupplier] = useState<Partial<Supplier>>({
     name: "",
     phone: "",
+    alternatePhone: "",
     email: "",
-    category: "other",
+    category: "",
     contactPerson: "",
     notes: "",
   });
@@ -61,13 +73,34 @@ export default function SupplierSelector({
     return unsub;
   }, []);
 
+  useEffect(() => {
+    const unsubscribe = subscribeSupplierCategories(
+      setSavedCategories,
+      (error) => console.error("Error fetching supplier categories:", error),
+    );
+    return unsubscribe;
+  }, []);
+
+  const categoryOptions: CategoryOption[] = Array.from(
+    new Set([
+      ...Object.keys(CATEGORY_LABELS),
+      ...savedCategories,
+      ...suppliers.map((supplier) => supplier.category),
+    ]),
+  )
+    .filter(Boolean)
+    .map((category) => ({
+      value: category,
+      label: getCategoryLabel(category),
+    }));
+
   const filteredSuppliers = useMemo(() => {
     if (!searchTerm) return suppliers;
     const term = searchTerm.toLowerCase();
     return suppliers.filter(
       (s) =>
         s.name.toLowerCase().includes(term) ||
-        (CATEGORY_LABELS[s.category] || "אחר").toLowerCase().includes(term) ||
+        getCategoryLabel(s.category).toLowerCase().includes(term) ||
         s.contactPerson?.toLowerCase().includes(term) ||
         s.phone?.includes(term),
     );
@@ -82,16 +115,26 @@ export default function SupplierSelector({
   };
 
   const handleAddSupplier = async () => {
-    if (!newSupplier.name || !newSupplier.phone) {
-      alert("אנא מלא שם וטלפון");
+    if (
+      !newSupplier.name?.trim() ||
+      !newSupplier.phone?.trim() ||
+      !newSupplier.category?.trim()
+    ) {
+      alert("אנא מלא שם, טלפון וקטגוריה");
       return;
     }
 
     try {
-      const docRef = await addSupplier(newSupplier as Omit<Supplier, "id">);
+      const supplierData = {
+        ...newSupplier,
+        name: newSupplier.name.trim(),
+        phone: normalizeSupplierPhone(newSupplier.phone),
+        category: newSupplier.category,
+      } as Omit<Supplier, "id">;
+      const docRef = await addSupplier(supplierData);
       const addedSupplier = {
         id: docRef.id,
-        ...newSupplier,
+        ...supplierData,
       } as Supplier;
 
       // Update local state
@@ -99,10 +142,16 @@ export default function SupplierSelector({
 
       // Callback
       if (onAddNew) onAddNew(addedSupplier);
-      onSelect(docRef.id, newSupplier.name);
+      onSelect(docRef.id, supplierData.name);
 
       // Reset form
-      setNewSupplier({ name: "", phone: "", email: "", category: "other" });
+      setNewSupplier({
+        name: "",
+        phone: "",
+        alternatePhone: "",
+        email: "",
+        category: "",
+      });
       setShowAddForm(false);
       setSearchTerm("");
     } catch (error) {
@@ -189,7 +238,7 @@ export default function SupplierSelector({
                         {supplier.name}
                       </span>
                       <span className="mt-0.5 block text-sm text-gray-600">
-                        {CATEGORY_LABELS[supplier.category] || "אחר"}
+                        {getCategoryLabel(supplier.category)}
                         {supplier.phone ? ` · ${supplier.phone}` : ""}
                       </span>
                     </span>
@@ -228,7 +277,7 @@ export default function SupplierSelector({
             </span>
             {selectedSupplier.category && (
               <span className="text-xs text-gray-500 mr-2">
-                🏷️ {CATEGORY_LABELS[selectedSupplier.category] || "אחר"}
+                🏷️ {getCategoryLabel(selectedSupplier.category)}
               </span>
             )}
           </div>
@@ -264,11 +313,22 @@ export default function SupplierSelector({
               onChange={(e) =>
                 setNewSupplier((p) => ({ ...p, phone: e.target.value }))
               }
-              placeholder="טלפון *"
+              onBlur={() =>
+                setNewSupplier((p) => ({
+                  ...p,
+                  phone: normalizeSupplierPhone(p.phone || ""),
+                }))
+              }
+              placeholder="נייד, לדוגמה 050-1234567 *"
               type="tel"
+              inputMode="tel"
+              dir="ltr"
               className="flex-1 border rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
             />
           </div>
+          <p className="text-xs text-gray-500">
+            אפשר להקליד עם מקפים או בלי 0 בהתחלה; גם מספר שלא מזוהה כנייד יישמר.
+          </p>
           <div className="flex gap-2">
             <input
               value={newSupplier.email || ""}
@@ -279,23 +339,25 @@ export default function SupplierSelector({
               type="email"
               className="flex-1 border rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
             />
-            <select
-              value={newSupplier.category || "other"}
-              onChange={(e) =>
-                setNewSupplier((p) => ({
-                  ...p,
-                  category: e.target.value as SupplierCategory,
-                }))
-              }
-              className="flex-1 border rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
-            >
-              {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
           </div>
+          <CategoryCombobox
+            options={categoryOptions}
+            value={newSupplier.category || ""}
+            onChange={(category) =>
+              setNewSupplier((current) => ({ ...current, category }))
+            }
+            placeholder="חיפוש או בחירת תחום..."
+            ariaLabel="חיפוש ובחירת תחום לספק החדש"
+            className="w-full rounded border px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+          />
+          <input
+            value={newSupplier.alternatePhone || ""}
+            onChange={(e) =>
+              setNewSupplier((p) => ({ ...p, alternatePhone: e.target.value }))
+            }
+            placeholder="טלפון נוסף / פרטי קשר (טקסט חופשי)"
+            className="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+          />
           <input
             value={newSupplier.contactPerson || ""}
             onChange={(e) =>
@@ -316,7 +378,12 @@ export default function SupplierSelector({
               type="button"
               onClick={() => {
                 setShowAddForm(false);
-                setNewSupplier({ name: "", phone: "", category: "other" });
+                setNewSupplier({
+                  name: "",
+                  phone: "",
+                  alternatePhone: "",
+                  category: "",
+                });
               }}
               className="flex-1 border py-1.5 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
             >

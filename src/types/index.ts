@@ -166,9 +166,10 @@ export interface Supplier {
   id?: string;
   name: string;
   phone: string;
+  alternatePhone?: string;
   email?: string;
   address?: string;
-  category: SupplierCategory;
+  category: string;
   contactPerson?: string;
   notes?: string;
   details?: { id: string; label: string; value: string }[];

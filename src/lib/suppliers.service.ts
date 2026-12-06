@@ -12,10 +12,12 @@ import {
   where,
   getDocs,
   serverTimestamp,
+  setDoc,
 } from "firebase/firestore";
 import type { Supplier } from "../types";
 
 const COL = "suppliers";
+const CATEGORIES_COL = "supplierCategories";
 
 function stripUndefined(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -53,6 +55,34 @@ export const subscribeSuppliers = (
       onError?.(error);
     },
   );
+
+export const subscribeSupplierCategories = (
+  cb: (categories: string[]) => void,
+  onError?: (error: Error) => void,
+) =>
+  onSnapshot(
+    query(collection(db, CATEGORIES_COL), orderBy("name", "asc")),
+    (snap) => cb(snap.docs.map((categoryDoc) => String(categoryDoc.data().name))),
+    (error) => {
+      console.error("Error fetching supplier categories:", error);
+      onError?.(error);
+    },
+  );
+
+export const addSupplierCategory = async (name: string) => {
+  const normalizedName = name.trim();
+  if (!normalizedName) throw new Error("Category name cannot be empty");
+
+  const id = encodeURIComponent(
+    normalizedName.toLocaleLowerCase("he"),
+  ).replace(/%/g, "_");
+  await setDoc(doc(db, CATEGORIES_COL, id), {
+    name: normalizedName,
+    normalizedName: normalizedName.toLocaleLowerCase("he"),
+    createdAt: serverTimestamp(),
+  });
+  return normalizedName;
+};
 
 export const addSupplier = async (data: Omit<Supplier, "id">) => {
   const docRef = await addDoc(collection(db, COL), {

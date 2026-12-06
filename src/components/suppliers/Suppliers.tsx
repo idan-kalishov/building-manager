@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import {
+  addSupplierCategory,
   addSupplier,
   deleteSupplier,
+  subscribeSupplierCategories,
   subscribeSuppliers,
   updateSupplier,
 } from "../../lib/suppliers.service";
@@ -11,6 +13,14 @@ import type {
   SupplierCategory,
   SupplierQuality,
 } from "../../types";
+import {
+  isIsraeliMobile,
+  isPhoneNumberLike,
+  normalizeSupplierPhone,
+  stripPhoneFormatting,
+} from "../../lib/supplierUtils";
+import CategoryCombobox from "./CategoryCombobox";
+import type { CategoryOption } from "./CategoryCombobox";
 import ConfirmModal from "../ConfirmModal";
 
 type SupplierService = { serviceName: string; price: number | null };
@@ -39,8 +49,7 @@ const CATEGORY_LABELS: Record<SupplierCategory, string> = {
   other: "אחר",
 };
 
-const CATEGORY_ORDER: (SupplierCategory | "all")[] = [
-  "all",
+const CATEGORY_ORDER: SupplierCategory[] = [
   "electricity",
   "plumbing",
   "locksmith",
@@ -116,7 +125,8 @@ const DEFAULT_SERVICES: Partial<Record<SupplierCategory, string>> = {
 const DEFAULT_DRAFT: SupplierDraft = {
   name: "",
   phone: "",
-  category: "electricity",
+  alternatePhone: "",
+  category: "",
   serviceAreas: [],
   services: [],
   rating: null,
@@ -128,15 +138,31 @@ const DEFAULT_DRAFT: SupplierDraft = {
   isActive: true,
 };
 
-const normalizePhone = (phone: string) => phone.replace(/[\s()-]/g, "");
+const getCategoryLabel = (category: string) =>
+  CATEGORY_LABELS[category as SupplierCategory] || category || "אחר";
 
-function isValidIsraeliMobile(phone: string) {
-  const normalized = normalizePhone(phone);
-  return /^(05\d{8}|\+9725\d{8}|009725\d{8})$/.test(normalized);
-}
+const BUILT_IN_CATEGORY_OPTIONS: CategoryOption[] = CATEGORY_ORDER.map(
+  (category) => ({
+    value: category,
+    label: CATEGORY_LABELS[category],
+  }),
+);
+
+const categoryFromInput = (value: string) => {
+  const normalized = value.trim().toLocaleLowerCase("he");
+  const knownCategory = CATEGORY_ORDER.find(
+    (category) =>
+      category === normalized ||
+      CATEGORY_LABELS[category].toLocaleLowerCase("he") === normalized,
+  );
+  return knownCategory || value.trim();
+};
+
+const getDefaultService = (category: string) =>
+  DEFAULT_SERVICES[category as SupplierCategory];
 
 function toWhatsAppPhone(phone: string) {
-  const normalized = normalizePhone(phone);
+  const normalized = stripPhoneFormatting(phone);
   if (normalized.startsWith("+")) return normalized.slice(1);
   if (normalized.startsWith("00972")) return normalized.slice(2);
   if (normalized.startsWith("0")) return `972${normalized.slice(1)}`;
@@ -192,7 +218,7 @@ function getServicesForDraft(draft: Partial<SupplierDraft>): SupplierService[] {
 
 function primaryPrice(supplier: Supplier) {
   const normalized = normalizeSupplier(supplier);
-  const defaultName = DEFAULT_SERVICES[normalized.category];
+  const defaultName = getDefaultService(normalized.category);
   const mainService =
     (defaultName &&
       normalized.services?.find((service) => service.serviceName === defaultName)) ||
@@ -209,12 +235,14 @@ function timestampToDate(value: unknown): string {
 
 function SupplierForm({
   initialValue,
+  categories,
   onSave,
   onCancel,
   saving,
   isEditing,
 }: {
   initialValue: SupplierDraft;
+  categories: CategoryOption[];
   onSave: (supplier: SupplierDraft) => Promise<void>;
   onCancel: () => void;
   saving: boolean;
@@ -231,11 +259,7 @@ function SupplierForm({
       setValidationError("יש להזין שם ספק");
       return;
     }
-    if (draft.phone.trim() && !isValidIsraeliMobile(draft.phone)) {
-      setValidationError("מספר סלולרי לא תקין. אפשר להשאיר את השדה ריק.");
-      return;
-    }
-    if (!draft.category) {
+    if (!draft.category.trim()) {
       setValidationError("יש לבחור קטגוריה");
       return;
     }
@@ -244,7 +268,9 @@ function SupplierForm({
       await onSave({
         ...draft,
         name: draft.name.trim(),
-        phone: draft.phone.trim(),
+        phone: normalizeSupplierPhone(draft.phone),
+        alternatePhone: draft.alternatePhone?.trim(),
+        category: draft.category,
         services: services.filter(
           (service) => service.serviceName.trim() || service.price !== null,
         ),
@@ -310,27 +336,31 @@ function SupplierForm({
               dir="ltr"
               value={draft.phone}
               onChange={(event) => patch({ phone: event.target.value })}
+              onBlur={() =>
+                patch({ phone: normalizeSupplierPhone(draft.phone) })
+              }
               placeholder="050-1234567"
               className={`${FIELD_CLASS} text-right`}
               aria-describedby={validationError ? "supplier-form-error" : undefined}
             />
+            <span className="block text-xs text-gray-500">
+              אפשר להקליד עם מקפים או בלי 0 בהתחלה; המספר יעוצב בשמירה. מספר שלא מזוהה כנייד יישמר כטקסט.
+            </span>
           </label>
 
           <label className="block space-y-1">
             <span className="text-sm font-semibold">קטגוריה *</span>
-            <select
+            <CategoryCombobox
+              options={categories}
               value={draft.category}
-              onChange={(event) => patch({ category: event.target.value as SupplierCategory })}
+              onChange={(category) => patch({ category })}
+              placeholder="חיפוש או בחירת תחום..."
+              ariaLabel="חיפוש ובחירת קטגוריה לספק"
               className={FIELD_CLASS}
-            >
-              {CATEGORY_ORDER.filter(
-                (category): category is SupplierCategory => category !== "all",
-              ).map((category) => (
-                <option key={category} value={category}>
-                  {CATEGORY_LABELS[category]}
-                </option>
-              ))}
-            </select>
+            />
+            <p className="text-xs text-gray-500">
+              הקלידו כדי לחפש. קטגוריות חדשות מוסיפים בכפתור „הוספת תחום” שמחוץ לטופס.
+            </p>
           </label>
 
           <fieldset className="space-y-2">
@@ -419,10 +449,10 @@ function SupplierForm({
             <div className="flex items-center justify-between">
               <h3 className="font-semibold">מחירים (₪)</h3>
               <div className="flex flex-wrap justify-end gap-1">
-                {DEFAULT_SERVICES[draft.category] &&
+                {getDefaultService(draft.category) &&
                   !services.some(
                     (service) =>
-                      service.serviceName === DEFAULT_SERVICES[draft.category],
+                      service.serviceName === getDefaultService(draft.category),
                   ) && (
                     <button
                       type="button"
@@ -431,7 +461,7 @@ function SupplierForm({
                           services: [
                             ...services,
                             {
-                              serviceName: DEFAULT_SERVICES[draft.category]!,
+                              serviceName: getDefaultService(draft.category)!,
                               price: null,
                             },
                           ],
@@ -439,7 +469,7 @@ function SupplierForm({
                       }
                       className="min-h-11 rounded-lg px-3 text-sm font-medium text-blue-700 hover:bg-blue-50"
                     >
-                      הוסף {DEFAULT_SERVICES[draft.category]}
+                      הוסף {getDefaultService(draft.category)}
                     </button>
                   )}
                 <button
@@ -594,6 +624,16 @@ function SupplierForm({
           </section>
 
           <label className="block space-y-1">
+            <span className="text-sm font-semibold">טלפון נוסף / פרטי קשר (טקסט חופשי)</span>
+            <input
+              value={draft.alternatePhone || ""}
+              onChange={(event) => patch({ alternatePhone: event.target.value })}
+              placeholder="מספר נוסף או דרך נוספת ליצור קשר"
+              className={FIELD_CLASS}
+            />
+          </label>
+
+          <label className="block space-y-1">
             <span className="text-sm font-semibold">הערות</span>
             <textarea
               rows={4}
@@ -729,7 +769,7 @@ function ImportSuppliers({
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [headers, setHeaders] = useState<string[]>([]);
   const [mapping, setMapping] = useState<Record<string, string>>({});
-  const [category, setCategory] = useState<SupplierCategory>("electricity");
+  const [category, setCategory] = useState<string>("electricity");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -778,15 +818,8 @@ function ImportSuppliers({
     }
   };
 
-  const categoryFromCell = (value: string): SupplierCategory | undefined => {
-    const normalized = value.trim().toLocaleLowerCase("he");
-    return CATEGORY_ORDER.find(
-      (item): item is SupplierCategory =>
-        item !== "all" &&
-        (item === normalized ||
-          CATEGORY_LABELS[item].toLocaleLowerCase("he") === normalized),
-    );
-  };
+  const categoryFromCell = (value: string) =>
+    value.trim() ? categoryFromInput(value) : undefined;
   const preview = rows.map((row) => {
     const rowCategory = String(row[mapping.category] || "");
     const rowAreas = String(row[mapping.serviceAreas] || "")
@@ -804,15 +837,14 @@ function ImportSuppliers({
     };
   });
   const knownPhones = new Set(
-    suppliers.map((supplier) => normalizePhone(supplier.phone)),
+    suppliers.map((supplier) => normalizeSupplierPhone(supplier.phone)),
   );
   const validRows: SupplierDraft[] = [];
 
   for (const row of preview) {
-    const phone = normalizePhone(row.phone);
+    const phone = normalizeSupplierPhone(row.phone);
     if (
       !row.name ||
-      (row.phone && !isValidIsraeliMobile(row.phone)) ||
       (phone && knownPhones.has(phone))
     ) {
       continue;
@@ -822,7 +854,7 @@ function ImportSuppliers({
       ...DEFAULT_DRAFT,
       ...row,
       category: row.category,
-      phone: row.phone,
+      phone,
       services: [],
     });
   }
@@ -868,9 +900,7 @@ function ImportSuppliers({
                   onChange={(event) => setCategory(event.target.value as SupplierCategory)}
                   className={FIELD_CLASS}
                 >
-                  {CATEGORY_ORDER.filter(
-                    (item): item is SupplierCategory => item !== "all",
-                  ).map((item) => (
+                  {CATEGORY_ORDER.map((item) => (
                     <option key={item} value={item}>{CATEGORY_LABELS[item]}</option>
                   ))}
                 </select>
@@ -899,7 +929,7 @@ function ImportSuppliers({
               </div>
               <p className="text-sm text-gray-700">
                 תצוגה מקדימה: {validRows.length} ספקים תקינים ·{" "}
-                {preview.length - validRows.length} שורות יידחו (שם/טלפון חסר, לא תקין או כפול)
+                {preview.length - validRows.length} שורות יידחו (שם חסר או מספר כפול)
               </p>
               <div className="max-h-56 overflow-auto rounded-xl border">
                 <table className="w-full text-right text-sm">
@@ -910,12 +940,11 @@ function ImportSuppliers({
                     {preview.slice(0, 100).map((row, index) => {
                       const valid =
                         !!row.name &&
-                        (!row.phone || isValidIsraeliMobile(row.phone)) &&
                         (!row.phone ||
                           !suppliers.some(
                             (item) =>
-                              normalizePhone(item.phone) ===
-                              normalizePhone(row.phone),
+                              normalizeSupplierPhone(item.phone) ===
+                              normalizeSupplierPhone(row.phone),
                           )) &&
                         preview
                           .slice(0, index)
@@ -923,13 +952,14 @@ function ImportSuppliers({
                             (earlier) =>
                               !row.phone ||
                               !earlier.phone ||
-                              normalizePhone(earlier.phone) !== normalizePhone(row.phone),
+                              normalizeSupplierPhone(earlier.phone) !==
+                                normalizeSupplierPhone(row.phone),
                           );
                       return (
                         <tr key={`${row.phone}-${index}`} className="border-t">
                           <td className="p-2">{row.name || "—"}</td>
                           <td className="p-2" dir="ltr">{row.phone || "—"}</td>
-                          <td className="p-2">{CATEGORY_LABELS[row.category]}</td>
+                          <td className="p-2">{getCategoryLabel(row.category)}</td>
                           <td className={`p-2 ${valid ? "text-green-700" : "text-red-700"}`}>
                             {valid ? "ייבוא" : "דחייה"}
                           </td>
@@ -960,9 +990,14 @@ function ImportSuppliers({
 
 export default function Suppliers() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [savedCategories, setSavedCategories] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [filter, setFilter] = useState<SupplierCategory | "all">("all");
+  const [categoryError, setCategoryError] = useState("");
+  const [filter, setFilter] = useState<string>("all");
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
+  const [categoryName, setCategoryName] = useState("");
+  const [savingCategory, setSavingCategory] = useState(false);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -995,25 +1030,60 @@ export default function Suppliers() {
   }, []);
 
   useEffect(() => {
+    const unsubscribe = subscribeSupplierCategories(
+      setSavedCategories,
+      (error) => {
+        console.error("Error fetching supplier categories:", error);
+        setCategoryError("לא ניתן לטעון קטגוריות שמורות.");
+      },
+    );
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(""), 2800);
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
+  const categoryOptions = useMemo(() => {
+    const customNames = [
+      ...savedCategories,
+      ...suppliers.map((supplier) => supplier.category),
+    ].filter(Boolean);
+    const customOptions = Array.from(
+      new Map(
+        customNames
+          .filter(
+            (name) =>
+              !CATEGORY_ORDER.includes(name as SupplierCategory) &&
+              !Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, name) &&
+              !Object.values(CATEGORY_LABELS).some(
+                (label) =>
+                  label.toLocaleLowerCase("he") ===
+                  name.toLocaleLowerCase("he"),
+              ),
+          )
+          .map((name) => [name.toLocaleLowerCase("he"), name]),
+      ).values(),
+    ).map((name) => ({ value: name, label: name }));
+    return [...BUILT_IN_CATEGORY_OPTIONS, ...customOptions];
+  }, [savedCategories, suppliers]);
+
+  const availableCategories = categoryOptions.map((option) => option.value);
+
   const counts = useMemo(() => {
-    const result = {
+    const result: Record<string, number> = {
       all: suppliers.filter((supplier) => supplier.isActive !== false).length,
-    } as Record<SupplierCategory | "all", number>;
-    for (const category of CATEGORY_ORDER) {
-      if (category !== "all") {
-        result[category] = suppliers.filter(
-          (supplier) =>
-            supplier.isActive !== false && supplier.category === category,
-        ).length;
-      }
+    };
+    for (const category of availableCategories) {
+      result[category] = suppliers.filter(
+        (supplier) =>
+          supplier.isActive !== false && supplier.category === category,
+      ).length;
     }
     return result;
-  }, [suppliers]);
+  }, [suppliers, availableCategories]);
 
   const filteredSuppliers = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("he");
@@ -1029,7 +1099,7 @@ export default function Suppliers() {
           supplier.notes,
           supplier.contactPerson,
           supplier.email,
-          CATEGORY_LABELS[supplier.category],
+          getCategoryLabel(supplier.category),
           ...(supplier.services || []).map((service) => service.serviceName),
           ...(supplier.serviceAreas || []),
           ...(supplier.details || []).flatMap((detail) => [
@@ -1073,6 +1143,49 @@ export default function Suppliers() {
   const openNewForm = () => {
     setEditing(null);
     setShowForm(true);
+  };
+
+  const saveCategory = async () => {
+    const name = categoryName.trim();
+    if (!name) {
+      setCategoryError("יש להזין שם לתחום החדש.");
+      return;
+    }
+    const existing = categoryOptions.find(
+      (option) =>
+        option.label.toLocaleLowerCase("he") === name.toLocaleLowerCase("he") ||
+        option.value.toLocaleLowerCase("he") === name.toLocaleLowerCase("he"),
+    );
+    if (existing) {
+      setFilter(existing.value);
+      setCategoryName("");
+      setShowCategoryForm(false);
+      setCategoryError("");
+      return;
+    }
+
+    setSavingCategory(true);
+    setCategoryError("");
+    try {
+      await addSupplierCategory(name);
+      setSavedCategories((current) =>
+        current.some(
+          (category) =>
+            category.toLocaleLowerCase("he") === name.toLocaleLowerCase("he"),
+        )
+          ? current
+          : [...current, name],
+      );
+      setFilter(name);
+      setCategoryName("");
+      setShowCategoryForm(false);
+      setToast(`התחום „${name}” נוסף לרשימה`);
+    } catch (error) {
+      console.error("Error saving supplier category:", error);
+      setCategoryError("שמירת התחום נכשלה. בדקו את החיבור ונסו שוב.");
+    } finally {
+      setSavingCategory(false);
+    }
   };
 
   const saveSupplier = async (draft: SupplierDraft) => {
@@ -1153,18 +1266,29 @@ export default function Suppliers() {
             {counts.all} ספקים פעילים · {suppliers.length} בסך הכול
           </p>
         </div>
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="flex items-center gap-2">
           <button
             onClick={() => setShowImport(true)}
-            className="min-h-11 rounded-xl border border-blue-200 px-4 text-sm font-medium text-blue-700 hover:bg-blue-50"
+            className="hidden min-h-11 rounded-xl border border-blue-200 px-4 text-sm font-medium text-blue-700 hover:bg-blue-50 md:block"
           >
             ייבוא ספקים
           </button>
           <button
             onClick={openNewForm}
-            className="min-h-11 rounded-xl bg-blue-600 px-4 font-semibold text-white hover:bg-blue-700"
+            className="hidden min-h-11 rounded-xl bg-blue-600 px-4 font-semibold text-white hover:bg-blue-700 md:block"
           >
             + ספק חדש
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCategoryName("");
+              setCategoryError("");
+              setShowCategoryForm(true);
+            }}
+            className="min-h-11 rounded-xl border border-blue-200 bg-white px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 sm:px-4"
+          >
+            + הוספת תחום
           </button>
         </div>
       </header>
@@ -1201,7 +1325,7 @@ export default function Suppliers() {
           >
             {(["all", "electricity", "plumbing"] as const).map((category) => {
               const label =
-                category === "all" ? "הכל" : CATEGORY_LABELS[category];
+                category === "all" ? "הכל" : getCategoryLabel(category);
               const icon =
                 category === "electricity"
                   ? "⚡"
@@ -1230,73 +1354,27 @@ export default function Suppliers() {
                         : "bg-gray-100 text-gray-600"
                     }`}
                   >
-                    {counts[category]}
+                    {counts[category] || 0}
                   </span>
                 </button>
               );
             })}
-            <label className="relative min-w-0 basis-full sm:basis-auto sm:flex-none">
-              <span className="sr-only">בחירת תחום נוסף</span>
-              <select
-                value={
-                  filter !== "all" &&
-                  filter !== "electricity" &&
-                  filter !== "plumbing"
-                    ? filter
-                    : ""
+            <div className="min-w-0 basis-full sm:basis-auto sm:flex-none sm:w-64">
+              <CategoryCombobox
+                options={[
+                  { value: "all", label: "כל התחומים" },
+                  ...categoryOptions,
+                ]}
+                value={filter}
+                onChange={setFilter}
+                placeholder="חיפוש תחום..."
+                ariaLabel="חיפוש וסינון לפי תחום"
+                className="min-h-11 w-full rounded-xl border border-gray-200 bg-white px-3 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-400"
+                renderOption={(option) =>
+                  `${counts[option.value] || 0} ספקים`
                 }
-                onChange={(event) =>
-                  setFilter(
-                    (event.target.value || "all") as SupplierCategory | "all",
-                  )
-                }
-                aria-label="בחירת תחום נוסף"
-                className={`min-h-11 w-full min-w-0 rounded-xl border px-3 text-sm font-medium sm:w-56 ${
-                  filter !== "all" &&
-                  filter !== "electricity" &&
-                  filter !== "plumbing"
-                    ? "border-blue-700 bg-blue-50 text-blue-900"
-                    : "border-gray-200 bg-white text-gray-700"
-                }`}
-              >
-                <option value="">עוד תחומים...</option>
-                <optgroup label="בעלי מקצוע">
-                  {[
-                    "locksmith",
-                    "intercom",
-                    "sewage",
-                    "glazier",
-                    "metalworker",
-                    "pumps",
-                    "fire_safety",
-                    "pest_control",
-                    "gas",
-                  ].map((category) => (
-                    <option key={category} value={category}>
-                      {CATEGORY_LABELS[category as SupplierCategory]} ·{" "}
-                      {counts[category as SupplierCategory]}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="תחזוקת הבניין">
-                  {[
-                    "elevator",
-                    "cleaning",
-                    "gardening",
-                    "security",
-                    "construction",
-                    "waterproofing",
-                    "gates_doors",
-                    "other",
-                  ].map((category) => (
-                    <option key={category} value={category}>
-                      {CATEGORY_LABELS[category as SupplierCategory]} ·{" "}
-                      {counts[category as SupplierCategory]}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
+              />
+            </div>
           </nav>
           {filter !== "all" && (
             <button
@@ -1314,7 +1392,7 @@ export default function Suppliers() {
       <div className="mb-3 flex items-center justify-between">
         <p className="text-sm text-gray-600">
           {filteredSuppliers.length} ספקים
-          {filter !== "all" && ` · ${CATEGORY_LABELS[filter]}`}
+          {filter !== "all" && ` · ${getCategoryLabel(filter)}`}
         </p>
         <label className="flex items-center gap-2 text-sm">
           <span className="text-gray-600">מיון:</span>
@@ -1336,6 +1414,11 @@ export default function Suppliers() {
           {loadError}
         </div>
       )}
+      {categoryError && !showCategoryForm && (
+        <div role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-red-800">
+          {categoryError}
+        </div>
+      )}
 
       {loading ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -1351,7 +1434,7 @@ export default function Suppliers() {
       ) : filteredSuppliers.length === 0 ? (
         <section className="rounded-2xl border border-dashed bg-white px-5 py-14 text-center">
           <div className="mb-3 text-5xl" aria-hidden="true">🧰</div>
-          <h2 className="text-lg font-semibold">אין ספקים{filter !== "all" ? ` בקטגוריית ${CATEGORY_LABELS[filter]}` : ""}</h2>
+          <h2 className="text-lg font-semibold">אין ספקים{filter !== "all" ? ` בקטגוריית ${getCategoryLabel(filter)}` : ""}</h2>
           <p className="mt-1 text-sm text-gray-600">
             {search ? "לא נמצאו ספקים שתואמים לחיפוש" : "אפשר להוסיף ספק חדש כדי להתחיל"}
           </p>
@@ -1362,7 +1445,7 @@ export default function Suppliers() {
       ) : (
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {filteredSuppliers.map((supplier) => {
-            const categoryLabel = CATEGORY_LABELS[supplier.category] || "אחר";
+            const categoryLabel = getCategoryLabel(supplier.category);
             const serviceList = normalizeSupplier(supplier).services || [];
             return (
               <article
@@ -1373,7 +1456,7 @@ export default function Suppliers() {
                   <div className="min-w-0">
                     <h2 className="break-words text-lg font-bold text-gray-900">{supplier.name}</h2>
                     <div className="mt-1 flex flex-wrap items-center gap-2">
-                      <span className={`rounded-full px-2 py-1 text-sm font-medium ${CATEGORY_COLORS[supplier.category] || CATEGORY_COLORS.other}`}>
+                      <span className={`rounded-full px-2 py-1 text-sm font-medium ${CATEGORY_COLORS[supplier.category as SupplierCategory] || CATEGORY_COLORS.other}`}>
                         {categoryLabel}
                       </span>
                       {supplier.rating ? (
@@ -1456,6 +1539,11 @@ export default function Suppliers() {
                   {supplier.phone && (
                     <p className="text-lg font-semibold" dir="ltr">{supplier.phone}</p>
                   )}
+                  {supplier.alternatePhone && (
+                    <p className="whitespace-pre-wrap text-sm text-gray-700">
+                      טלפון נוסף / פרטי קשר: {supplier.alternatePhone}
+                    </p>
+                  )}
                   {supplier.contactPerson && <p className="text-sm text-gray-700">איש קשר: {supplier.contactPerson}</p>}
                   {supplier.email && <p className="break-all text-sm text-gray-700">{supplier.email}</p>}
                   {serviceList.length > 0 && (
@@ -1482,24 +1570,32 @@ export default function Suppliers() {
                   ))}
                 </div>
 
-                {supplier.phone && (
-                  <div className="mt-4 grid grid-cols-2 gap-2">
+                {supplier.phone && isPhoneNumberLike(supplier.phone) && (
+                  <div
+                    className={`mt-4 grid gap-2 ${
+                      isIsraeliMobile(supplier.phone)
+                        ? "grid-cols-2"
+                        : "grid-cols-1"
+                    }`}
+                  >
                     <a
-                      href={`tel:${normalizePhone(supplier.phone)}`}
+                      href={`tel:${stripPhoneFormatting(supplier.phone)}`}
                       aria-label={`התקשרו אל ${supplier.name}`}
                       className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 text-base font-semibold text-white hover:bg-blue-700"
                     >
                       📞 חיוג
                     </a>
-                    <a
-                      href={`https://wa.me/${toWhatsAppPhone(supplier.phone)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`שליחת WhatsApp ל${supplier.name}`}
-                      className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-green-700 px-3 text-base font-semibold text-white hover:bg-green-800"
-                    >
-                      💬 WhatsApp
-                    </a>
+                    {isIsraeliMobile(supplier.phone) && (
+                      <a
+                        href={`https://wa.me/${toWhatsAppPhone(supplier.phone)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`שליחת WhatsApp ל${supplier.name}`}
+                        className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-green-700 px-3 text-base font-semibold text-white hover:bg-green-800"
+                      >
+                        💬 WhatsApp
+                      </a>
+                    )}
                   </div>
                 )}
                 <p className="mt-2 text-sm text-gray-500">
@@ -1534,6 +1630,7 @@ export default function Suppliers() {
         <SupplierForm
           key={editing?.id || "new"}
           initialValue={editing ? draftFromSupplier(editing) : DEFAULT_DRAFT}
+          categories={categoryOptions}
           isEditing={!!editing}
           saving={saving}
           onCancel={() => {
@@ -1542,6 +1639,83 @@ export default function Suppliers() {
           }}
           onSave={saveSupplier}
         />
+      )}
+
+      {showCategoryForm && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 md:items-center md:p-4"
+          dir="rtl"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingCategory) {
+              setShowCategoryForm(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="supplier-category-title"
+            className="w-full space-y-4 rounded-t-2xl bg-white p-5 shadow-xl md:max-w-md md:rounded-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h2 id="supplier-category-title" className="text-xl font-bold">
+                הוספת תחום לרשימה
+              </h2>
+              <button
+                type="button"
+                disabled={savingCategory}
+                onClick={() => setShowCategoryForm(false)}
+                aria-label="סגירה"
+                className="h-10 w-10 rounded-full text-2xl text-gray-500 hover:bg-gray-100"
+              >
+                ×
+              </button>
+            </div>
+            <p className="text-sm text-gray-600">
+              התחום יישמר ברשימת התחומים ויהיה זמין לבחירה עבור כל ספק.
+            </p>
+            <label className="block space-y-1">
+              <span className="text-sm font-semibold">שם התחום *</span>
+              <input
+                autoFocus
+                maxLength={80}
+                value={categoryName}
+                onChange={(event) => setCategoryName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void saveCategory();
+                  }
+                }}
+                placeholder="למשל אלומיניום"
+                className={FIELD_CLASS}
+              />
+            </label>
+            {categoryError && (
+              <p role="alert" className="text-sm text-red-700">
+                {categoryError}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={savingCategory}
+                onClick={() => void saveCategory()}
+                className="min-h-12 flex-1 rounded-xl bg-blue-600 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                {savingCategory ? "שומר..." : "שמור תחום"}
+              </button>
+              <button
+                type="button"
+                disabled={savingCategory}
+                onClick={() => setShowCategoryForm(false)}
+                className="min-h-12 rounded-xl border px-4"
+              >
+                ביטול
+              </button>
+            </div>
+          </section>
+        </div>
       )}
 
       {showImport && (

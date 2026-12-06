@@ -391,6 +391,14 @@ export default function Dashboard() {
     ].sort((a, b) => a.localeCompare(b, "he"));
   }, [buildings, searchQuery]);
 
+  const taskFilterCounts = {
+    all: tasks.filter((task) => !task.done).length,
+    today: tasks.filter((task) => isToday(task.dueDate) && !task.done).length,
+    urgent: tasks.filter((task) => task.priority === "high" && !task.done).length,
+    overdue: tasks.filter((task) => isOverdue(task.dueDate, task.done)).length,
+    done: tasks.filter((task) => task.done).length,
+  };
+
   const taskFilters = [
     { id: "all", label: "פתוחות" },
     { id: "today", label: "היום" },
@@ -515,7 +523,7 @@ export default function Dashboard() {
                   : "bg-white border border-gray-300 text-gray-600 hover:bg-gray-50"
               }`}
           >
-            {f.label}
+            {f.label} ({taskFilterCounts[f.id]})
           </button>
         ))}
         <button
