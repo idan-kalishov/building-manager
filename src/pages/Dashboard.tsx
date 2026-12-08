@@ -321,7 +321,10 @@ export default function Dashboard({
     setEditingUpdate(null);
   };
 
-  const updateEditingUpdate = (field: keyof TaskUpdate, value: any) => {
+  const updateEditingUpdate = <K extends keyof TaskUpdate>(
+    field: K,
+    value: TaskUpdate[K],
+  ) => {
     if (!editingUpdate) return;
     setEditingUpdate({
       ...editingUpdate,
@@ -388,6 +391,19 @@ export default function Dashboard({
     });
   }, [pageTasks, filter, searchQuery]);
 
+  const fieldTaskGroups = useMemo(() => {
+    const groups = new Map<string, Task[]>();
+    for (const task of filteredTasks) {
+      const address = task.buildingAddress?.trim() || "בניין לא צוין";
+      const group = groups.get(address) || [];
+      group.push(task);
+      groups.set(address, group);
+    }
+    return Array.from(groups.entries()).sort(([a], [b]) =>
+      a.localeCompare(b, "he"),
+    );
+  }, [filteredTasks]);
+
   const buildingSuggestions = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase("he");
     return [
@@ -417,6 +433,102 @@ export default function Dashboard({
     { id: "overdue", label: "באיחור" },
     { id: "done", label: "הושלמו" },
   ] as const;
+
+  const taskDescriptionField = (
+    <div className="flex flex-col gap-1">
+      <label className="text-base font-medium text-gray-700">פירוט</label>
+      <textarea
+        value={form.description || ""}
+        onChange={(event) =>
+          setForm((current) => ({ ...current, description: event.target.value }))
+        }
+        rows={2}
+        className="resize-none rounded-lg border px-3 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-300"
+      />
+    </div>
+  );
+
+  const taskScheduleFields = (
+    <>
+      <div className="flex flex-col gap-1">
+        <label className="text-base font-medium text-gray-700">
+          {taskType === "field" ? "בניין / מיקום" : "בניין קשור"}
+        </label>
+        <BuildingAddressInput
+          value={form.buildingAddress || ""}
+          onChange={(buildingAddress) =>
+            setForm((current) => ({ ...current, buildingAddress }))
+          }
+        />
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label className="text-base font-medium text-gray-700">
+          {taskType === "field" ? "תאריך לביצוע (אופציונלי)" : "תאריך יעד"}
+        </label>
+        <DueDatePicker
+          value={form.dueDate || ""}
+          onChange={(dueDate) =>
+            setForm((current) => ({ ...current, dueDate }))
+          }
+        />
+      </div>
+    </>
+  );
+
+  const otherTaskFields = (
+    <>
+      <div className="flex flex-col gap-1">
+        <label className="text-base font-medium text-gray-700">עדיפות</label>
+        <div className="flex gap-2">
+          {(["high", "medium", "low"] as TaskPriority[]).map((priority) => (
+            <button
+              key={priority}
+              type="button"
+              onClick={() =>
+                setForm((current) => ({ ...current, priority }))
+              }
+              className={`flex-1 rounded-lg border py-3 text-base transition-colors ${
+                form.priority === priority
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : "border-gray-300 hover:bg-gray-50"
+              }`}
+            >
+              {PRIORITY_CONFIG[priority].label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <label className="text-base font-medium text-gray-700">🔧 ספק</label>
+        <SupplierSelector
+          selectedSupplierId={selectedSupplierId}
+          onSelect={(id: string, name: string) => {
+            setSelectedSupplierId(id);
+            setSelectedSupplierName(name);
+          }}
+          placeholder="חפש או בחר ספק..."
+        />
+      </div>
+
+      <ContactPersonsSection
+        contactPersons={contactPersons}
+        onChange={setContactPersons}
+      />
+
+      <div className="flex flex-col gap-1">
+        <label className="text-base font-medium text-gray-700">📝 הערות</label>
+        <textarea
+          value={taskNotes}
+          onChange={(event) => setTaskNotes(event.target.value)}
+          placeholder="הוסף הערות כלליות למשימה..."
+          rows={2}
+          className="resize-none rounded-lg border px-3 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-300"
+        />
+      </div>
+    </>
+  );
 
   return (
     <div dir="rtl" className="max-w-5xl mx-auto pb-20">
@@ -561,7 +673,161 @@ export default function Dashboard({
           </div>
         )}
 
-        {filteredTasks.map((task) => {
+        {taskType === "field"
+          ? fieldTaskGroups.map(([address, groupTasks]) => {
+              const completedCount = groupTasks.filter(
+                (task) => task.done,
+              ).length;
+              return (
+                <section
+                  key={address}
+                  className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm"
+                  aria-label={`משימות עבור ${address}`}
+                >
+                  <header className="flex items-center justify-between gap-3 border-b bg-blue-50 px-4 py-3">
+                    <h2 className="flex min-w-0 items-center gap-2 font-bold text-blue-950">
+                      <span aria-hidden="true">🏢</span>
+                      <span className="break-words">{address}</span>
+                    </h2>
+                    <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-gray-700">
+                      {completedCount}/{groupTasks.length} הושלמו
+                    </span>
+                  </header>
+                  <ul className="divide-y divide-gray-100">
+                    {groupTasks.map((task) => {
+                      const isExpanded = expandedTaskId === task.id;
+                      return (
+                        <li key={task.id}>
+                          <div
+                            className={`flex items-start gap-3 px-3 py-3 sm:items-center sm:px-4 ${
+                              task.done ? "bg-gray-50/70" : "bg-white"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={!!task.done}
+                              onChange={() =>
+                                task.done
+                                  ? void toggleDone(task)
+                                  : handleDoneClick(task)
+                              }
+                              aria-label={
+                                task.done
+                                  ? `פתח מחדש: ${task.title}`
+                                  : `סמן כבוצע: ${task.title}`
+                              }
+                              className="mt-1 h-5 w-5 shrink-0 cursor-pointer rounded border-gray-300 text-green-600 focus:ring-2 focus:ring-green-400 sm:mt-0"
+                            />
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded}
+                              onClick={() => toggleExpand(task.id ?? "")}
+                              className="flex min-w-0 flex-1 items-start justify-between gap-3 text-right sm:items-center"
+                            >
+                              <span
+                                className={`min-w-0 break-words font-medium ${
+                                  task.done
+                                    ? "text-gray-400 line-through"
+                                    : "text-gray-900"
+                                }`}
+                              >
+                                {task.title}
+                                {task.dueDate && (
+                                  <span className="mt-1 block text-xs font-normal text-gray-500 sm:inline sm:mr-2">
+                                    📅 {formatTaskDate(task.dueDate)}
+                                  </span>
+                                )}
+                              </span>
+                              <span
+                                aria-hidden="true"
+                                className="shrink-0 text-xs text-gray-400"
+                              >
+                                {isExpanded ? "▲" : "▼"}
+                              </span>
+                            </button>
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEdit(task)}
+                                aria-label={`ערוך משימה: ${task.title}`}
+                                className="flex h-9 w-9 items-center justify-center rounded-lg text-blue-700 hover:bg-blue-50"
+                              >
+                                ✏️
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(task)}
+                                aria-label={`מחק משימה: ${task.title}`}
+                                className="flex h-9 w-9 items-center justify-center rounded-lg text-red-600 hover:bg-red-50"
+                              >
+                                🗑️
+                              </button>
+                            </div>
+                          </div>
+                          {isExpanded && (
+                            <div className="space-y-3 border-t bg-gray-50 px-4 py-3 pr-11 text-sm text-gray-700">
+                              {task.description && (
+                                <p className="whitespace-pre-wrap">
+                                  {task.description}
+                                </p>
+                              )}
+                              {task.notes && (
+                                <p className="whitespace-pre-wrap">
+                                  <strong>הערות: </strong>
+                                  {task.notes}
+                                </p>
+                              )}
+                              {task.supplierName && (
+                                <p>ספק: {task.supplierName}</p>
+                              )}
+                              {task.updates?.length ? (
+                                <div className="space-y-1">
+                                  <p className="font-semibold">עדכונים</p>
+                                  {task.updates.map((update) => (
+                                    <p
+                                      key={update.id}
+                                      className="whitespace-pre-wrap"
+                                    >
+                                      {update.technician}: {update.message}
+                                    </p>
+                                  ))}
+                                </div>
+                              ) : null}
+                              {!task.done && (
+                                <div className="pt-1">
+                                  {showAddUpdateForTask === task.id ? (
+                                    <AddUpdateForm
+                                      currentDueDate={task.dueDate}
+                                      onAddUpdate={(updateData) =>
+                                        handleAddUpdate(task.id!, updateData)
+                                      }
+                                      onCancel={() =>
+                                        setShowAddUpdateForTask(null)
+                                      }
+                                    />
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setShowAddUpdateForTask(task.id!)
+                                      }
+                                      className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                                    >
+                                      + הוסף עדכון
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })
+          : filteredTasks.map((task) => {
           const pri = task.priority
             ? PRIORITY_CONFIG[task.priority]
             : PRIORITY_CONFIG.medium;
@@ -990,115 +1256,51 @@ export default function Dashboard({
             </div>
 
             <div className="p-5 md:p-6 space-y-5 overflow-y-auto flex-1">
+              {taskType === "field" && (
+                <p className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-900">
+                  משימה קצרה לביצוע בשטח. סמנו אותה כבוצעה לאחר הטיפול.
+                </p>
+              )}
               <div className="flex flex-col gap-1">
                 <label className="text-base font-medium text-gray-700">
-                  כותרת *
+                  {taskType === "field" ? "מה צריך לבצע? *" : "כותרת *"}
                 </label>
                 <input
                   value={form.title || ""}
                   onChange={(e) =>
                     setForm((p) => ({ ...p, title: e.target.value }))
                   }
-                  placeholder="לדוגמה: לבדוק מעלית בבניין..."
+                  placeholder={
+                    taskType === "field"
+                      ? "לדוגמה: להחליף נורה בלובי"
+                      : "לדוגמה: לבדוק מעלית בבניין..."
+                  }
                   className="border rounded-lg px-3 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-300"
                 />
               </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-base font-medium text-gray-700">
-                  פירוט
-                </label>
-                <textarea
-                  value={form.description || ""}
-                  onChange={(e) =>
-                    setForm((p) => ({ ...p, description: e.target.value }))
-                  }
-                  rows={2}
-                  className="border rounded-lg px-3 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-base font-medium text-gray-700">
-                  בניין קשור
-                </label>
-                <BuildingAddressInput
-                  value={form.buildingAddress || ""}
-                  onChange={(buildingAddress) =>
-                    setForm((p) => ({ ...p, buildingAddress }))
-                  }
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-base font-medium text-gray-700">
-                  תאריך יעד
-                </label>
-                <DueDatePicker
-                  value={form.dueDate || ""}
-                  onChange={(dueDate) =>
-                    setForm((p) => ({ ...p, dueDate }))
-                  }
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <label className="text-base font-medium text-gray-700">
-                  עדיפות
-                </label>
-                <div className="flex gap-2">
-                  {(["high", "medium", "low"] as TaskPriority[]).map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      onClick={() => setForm((d) => ({ ...d, priority: p }))}
-                      className={`flex-1 py-3 rounded-lg text-base border transition-colors
-                        ${
-                          form.priority === p
-                            ? "bg-blue-600 text-white border-blue-600"
-                            : "border-gray-300 hover:bg-gray-50"
-                        }`}
-                    >
-                      {PRIORITY_CONFIG[p].label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Supplier Selector */}
-              <div className="flex flex-col gap-1">
-                <label className="text-base font-medium text-gray-700">
-                  🔧 ספק
-                </label>
-                <SupplierSelector
-                  selectedSupplierId={selectedSupplierId}
-                  onSelect={(id: any, name: any) => {
-                    setSelectedSupplierId(id);
-                    setSelectedSupplierName(name);
-                  }}
-                  placeholder="חפש או בחר ספק..."
-                />
-              </div>
-
-              {/* Contact Persons Section */}
-              <ContactPersonsSection
-                contactPersons={contactPersons}
-                onChange={setContactPersons}
-              />
-
-              {/* Notes Section */}
-              <div className="flex flex-col gap-1">
-                <label className="text-base font-medium text-gray-700">
-                  📝 הערות
-                </label>
-                <textarea
-                  value={taskNotes}
-                  onChange={(e) => setTaskNotes(e.target.value)}
-                  placeholder="הוסף הערות כלליות למשימה..."
-                  rows={2}
-                  className="border rounded-lg px-3 py-3 text-lg focus:outline-none focus:ring-2 focus:ring-blue-300 resize-none"
-                />
-              </div>
+              {taskType === "field" ? (
+                <>
+                  {taskScheduleFields}
+                  <details
+                    open={!!editing}
+                    className="rounded-xl border border-gray-200 bg-gray-50"
+                  >
+                    <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-gray-700">
+                      פרטים נוספים (אופציונלי)
+                    </summary>
+                    <div className="space-y-5 border-t p-4">
+                      {taskDescriptionField}
+                      {otherTaskFields}
+                    </div>
+                  </details>
+                </>
+              ) : (
+                <>
+                  {taskDescriptionField}
+                  {taskScheduleFields}
+                  {otherTaskFields}
+                </>
+              )}
             </div>
 
             <div className="flex gap-2 p-5 md:p-6 border-t text-base">
@@ -1122,9 +1324,21 @@ export default function Dashboard({
       {/* Confirm Modal for Task Delete/Done */}
       {confirm && (
         <ConfirmModal
-          title={confirm.type === "delete" ? "למחוק משימה זו?" : "לסמן כהושלם?"}
+          title={
+            confirm.type === "delete"
+              ? "למחוק משימה זו?"
+              : taskType === "field"
+                ? "האם לסמן את המשימה כבוצעה?"
+                : "לסמן כהושלם?"
+          }
           message={confirm.task.title}
-          confirmLabel={confirm.type === "delete" ? "מחק" : "כן, סיימתי ✓"}
+          confirmLabel={
+            confirm.type === "delete"
+              ? "מחק"
+              : taskType === "field"
+                ? "כן, בוצעה ✓"
+                : "כן, סיימתי ✓"
+          }
           confirmColor={
             confirm.type === "delete"
               ? "bg-red-500 hover:bg-red-600"
