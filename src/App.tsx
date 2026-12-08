@@ -49,6 +49,10 @@ export default function App() {
           }
         >
           <Route index element={<Dashboard />} />
+          <Route
+            path="field-tasks"
+            element={<Dashboard taskType="field" />}
+          />
           <Route path="buildings" element={<Buildings />} />
           <Route path="buildings/:id" element={<BuildingDetail />} />
           <Route path="leads" element={<Leads />} />

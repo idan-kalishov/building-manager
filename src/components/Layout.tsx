@@ -13,6 +13,7 @@ export default function Layout() {
 
   const navItems = [
     { path: "/", label: "משימות", icon: "📋", exact: true },
+    { path: "/field-tasks", label: "משימות לשטח", icon: "🧰" },
     { path: "/buildings", label: "בניינים", icon: "🏗️" },
     { path: "/leads", label: "לידים בניינים", icon: "📌" },
     { path: "/property-leads", label: "לידים נכסים", icon: "🏠" },

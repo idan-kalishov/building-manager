@@ -30,6 +30,7 @@ export interface ContactPerson {
 
 export interface Task {
   id?: string;
+  taskType?: "regular" | "field";
   title: string;
   description?: string;
   buildingAddress?: string;

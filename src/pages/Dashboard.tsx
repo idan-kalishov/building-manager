@@ -111,7 +111,11 @@ const EMPTY_TASK: Partial<Task> = {
   notes: "",
 };
 
-export default function Dashboard() {
+export default function Dashboard({
+  taskType = "regular",
+}: {
+  taskType?: "regular" | "field";
+}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [buildingSearchFocused, setBuildingSearchFocused] = useState(false);
   const [activeBuildingSuggestion, setActiveBuildingSuggestion] = useState(0);
@@ -152,6 +156,12 @@ export default function Dashboard() {
 
   useEffect(() => subscribeBuildings(setBuildings), [setBuildings]);
 
+  const pageTasks = useMemo(
+    () =>
+      tasks.filter((task) => (task.taskType || "regular") === taskType),
+    [tasks, taskType],
+  );
+
   const openAdd = () => {
     setEditing(null);
     setForm(EMPTY_TASK);
@@ -177,6 +187,7 @@ export default function Dashboard() {
 
     const taskData = {
       ...form,
+      taskType,
       updates: form.updates || [],
       contactPersons: contactPersons.map((person) => ({
         id: person.id,
@@ -322,15 +333,15 @@ export default function Dashboard() {
   };
 
   const filteredTasks = useMemo(() => {
-    let filtered = tasks;
+    let filtered = pageTasks;
     if (filter === "today")
-      filtered = tasks.filter((t) => isToday(t.dueDate) && !t.done);
+      filtered = pageTasks.filter((t) => isToday(t.dueDate) && !t.done);
     if (filter === "overdue")
-      filtered = tasks.filter((t) => isOverdue(t.dueDate, t.done));
+      filtered = pageTasks.filter((t) => isOverdue(t.dueDate, t.done));
     if (filter === "urgent")
-      filtered = tasks.filter((t) => t.priority === "high" && !t.done);
-    if (filter === "done") filtered = tasks.filter((t) => t.done);
-    if (filter === "all") filtered = tasks.filter((t) => !t.done);
+      filtered = pageTasks.filter((t) => t.priority === "high" && !t.done);
+    if (filter === "done") filtered = pageTasks.filter((t) => t.done);
+    if (filter === "all") filtered = pageTasks.filter((t) => !t.done);
 
     const searchTerms = searchQuery
       .trim()
@@ -375,7 +386,7 @@ export default function Dashboard() {
         (a.title || "").localeCompare(b.title || "", "he")
       );
     });
-  }, [tasks, filter, searchQuery]);
+  }, [pageTasks, filter, searchQuery]);
 
   const buildingSuggestions = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase("he");
@@ -392,11 +403,11 @@ export default function Dashboard() {
   }, [buildings, searchQuery]);
 
   const taskFilterCounts = {
-    all: tasks.filter((task) => !task.done).length,
-    today: tasks.filter((task) => isToday(task.dueDate) && !task.done).length,
-    urgent: tasks.filter((task) => task.priority === "high" && !task.done).length,
-    overdue: tasks.filter((task) => isOverdue(task.dueDate, task.done)).length,
-    done: tasks.filter((task) => task.done).length,
+    all: pageTasks.filter((task) => !task.done).length,
+    today: pageTasks.filter((task) => isToday(task.dueDate) && !task.done).length,
+    urgent: pageTasks.filter((task) => task.priority === "high" && !task.done).length,
+    overdue: pageTasks.filter((task) => isOverdue(task.dueDate, task.done)).length,
+    done: pageTasks.filter((task) => task.done).length,
   };
 
   const taskFilters = [
@@ -409,7 +420,9 @@ export default function Dashboard() {
 
   return (
     <div dir="rtl" className="max-w-5xl mx-auto pb-20">
-      <h1 className="text-2xl font-bold mb-4">📋 לוח משימות</h1>
+      <h1 className="text-2xl font-bold mb-4">
+        {taskType === "field" ? "🧰 משימות לשטח" : "📋 לוח משימות"}
+      </h1>
 
       {/* Search, Filters + Add */}
       <label className="mb-3 block">
@@ -530,7 +543,7 @@ export default function Dashboard() {
           onClick={openAdd}
           className="mr-auto bg-blue-600 text-white px-4 py-1.5 rounded-lg hover:bg-blue-700 text-sm font-medium"
         >
-          + משימה חדשה
+          {taskType === "field" ? "+ משימה לשטח חדשה" : "+ משימה חדשה"}
         </button>
       </div>
 
@@ -960,7 +973,13 @@ export default function Dashboard() {
           <div className="bg-white rounded-2xl w-full max-w-xl flex flex-col max-h-[92vh]">
             <div className="flex justify-between items-center p-5 md:p-6 border-b">
               <h2 className="text-lg font-bold">
-                {editing ? "עריכת משימה" : "משימה חדשה"}
+                {editing
+                  ? taskType === "field"
+                    ? "עריכת משימה לשטח"
+                    : "עריכת משימה"
+                  : taskType === "field"
+                    ? "משימה חדשה לשטח"
+                    : "משימה חדשה"}
               </h2>
               <button
                 onClick={() => setShowForm(false)}
