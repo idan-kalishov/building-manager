@@ -127,7 +127,7 @@ export default function Dashboard({
   >("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [confirm, setConfirm] = useState<{
-    type: "delete" | "done";
+    type: "delete" | "done" | "transfer";
     task: Task;
   } | null>(null);
   const [deleteUpdateConfirm, setDeleteUpdateConfirm] = useState<{
@@ -237,11 +237,22 @@ export default function Dashboard({
 
   const handleDelete = (task: Task) => setConfirm({ type: "delete", task });
   const handleDoneClick = (task: Task) => setConfirm({ type: "done", task });
+  const handleTransferToRegular = (task: Task) =>
+    setConfirm({ type: "transfer", task });
 
   const handleConfirm = async () => {
     if (!confirm) return;
     if (confirm.type === "delete") await deleteTask(confirm.task.id!);
     if (confirm.type === "done") await toggleDone(confirm.task);
+    if (confirm.type === "transfer") {
+      try {
+        await updateTask(confirm.task.id!, { taskType: "regular" });
+      } catch (error) {
+        console.error("Failed to transfer field task to regular tasks", error);
+        alert("העברת המשימה נכשלה. נסו שוב.");
+        return;
+      }
+    }
     setConfirm(null);
   };
 
@@ -793,19 +804,22 @@ export default function Dashboard({
                                   ))}
                                 </div>
                               ) : null}
-                              {!task.done && (
+                              {!task.done &&
+                              showAddUpdateForTask === task.id ? (
                                 <div className="pt-1">
-                                  {showAddUpdateForTask === task.id ? (
-                                    <AddUpdateForm
-                                      currentDueDate={task.dueDate}
-                                      onAddUpdate={(updateData) =>
-                                        handleAddUpdate(task.id!, updateData)
-                                      }
-                                      onCancel={() =>
-                                        setShowAddUpdateForTask(null)
-                                      }
-                                    />
-                                  ) : (
+                                  <AddUpdateForm
+                                    currentDueDate={task.dueDate}
+                                    onAddUpdate={(updateData) =>
+                                      handleAddUpdate(task.id!, updateData)
+                                    }
+                                    onCancel={() =>
+                                      setShowAddUpdateForTask(null)
+                                    }
+                                  />
+                                </div>
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                  {!task.done && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -816,6 +830,14 @@ export default function Dashboard({
                                       + הוסף עדכון
                                     </button>
                                   )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTransferToRegular(task)}
+                                    aria-label={`העבר למשימות רגילות: ${task.title}`}
+                                    className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50"
+                                  >
+                                    ↗ העבר למשימות רגילות
+                                  </button>
                                 </div>
                               )}
                             </div>
@@ -1321,28 +1343,38 @@ export default function Dashboard({
         </div>
       )}
 
-      {/* Confirm Modal for Task Delete/Done */}
+      {/* Confirm Modal for Task Actions */}
       {confirm && (
         <ConfirmModal
           title={
             confirm.type === "delete"
               ? "למחוק משימה זו?"
-              : taskType === "field"
-                ? "האם לסמן את המשימה כבוצעה?"
-                : "לסמן כהושלם?"
+              : confirm.type === "transfer"
+                ? "להעביר למשימות הרגילות?"
+                : taskType === "field"
+                  ? "האם לסמן את המשימה כבוצעה?"
+                  : "לסמן כהושלם?"
           }
-          message={confirm.task.title}
+          message={
+            confirm.type === "transfer"
+              ? `${confirm.task.title}\n\nהמשימה תוסר ממשימות השטח ותופיע במשימות הרגילות. הפרטים והעדכונים יישמרו.`
+              : confirm.task.title
+          }
           confirmLabel={
             confirm.type === "delete"
               ? "מחק"
-              : taskType === "field"
-                ? "כן, בוצעה ✓"
-                : "כן, סיימתי ✓"
+              : confirm.type === "transfer"
+                ? "העבר למשימות רגילות"
+                : taskType === "field"
+                  ? "כן, בוצעה ✓"
+                  : "כן, סיימתי ✓"
           }
           confirmColor={
             confirm.type === "delete"
               ? "bg-red-500 hover:bg-red-600"
-              : "bg-green-500 hover:bg-green-600"
+              : confirm.type === "transfer"
+                ? "bg-indigo-600 hover:bg-indigo-700"
+                : "bg-green-500 hover:bg-green-600"
           }
           onConfirm={handleConfirm}
           onCancel={() => setConfirm(null)}
