@@ -162,9 +162,12 @@ export default function Dashboard({
     [tasks, taskType],
   );
 
-  const openAdd = () => {
+  const openAdd = (buildingAddress?: string) => {
     setEditing(null);
-    setForm(EMPTY_TASK);
+    setForm({
+      ...EMPTY_TASK,
+      ...(buildingAddress ? { buildingAddress } : {}),
+    });
     setContactPersons([]);
     setTaskNotes("");
     setSelectedSupplierId("");
@@ -663,7 +666,7 @@ export default function Dashboard({
           </button>
         ))}
         <button
-          onClick={openAdd}
+          onClick={() => openAdd()}
           className="mr-auto bg-blue-600 text-white px-4 py-1.5 rounded-lg hover:bg-blue-700 text-sm font-medium"
         >
           {taskType === "field" ? "+ משימה לשטח חדשה" : "+ משימה חדשה"}
@@ -846,6 +849,18 @@ export default function Dashboard({
                       );
                     })}
                   </ul>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openAdd(
+                        address === "בניין לא צוין" ? undefined : address,
+                      )
+                    }
+                    className="flex w-full items-center justify-center gap-2 border-t border-gray-100 bg-gray-50 px-4 py-3 text-sm font-medium text-blue-700 transition-colors hover:bg-blue-50"
+                  >
+                    <span aria-hidden="true">＋</span>
+                    הוסף משימה לבניין
+                  </button>
                 </section>
               );
             })
