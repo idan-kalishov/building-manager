@@ -13,6 +13,7 @@ import type {
   SupplierCategory,
   SupplierQuality,
 } from "../../types";
+import { exportSuppliersToExcel } from "../../lib/exportToExcel";
 import {
   isIsraeliMobile,
   isPhoneNumberLike,
@@ -1267,6 +1268,13 @@ export default function Suppliers() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => exportSuppliersToExcel(suppliers)}
+            className="min-h-11 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white hover:bg-green-700"
+          >
+            📊 ייצוא לאקסל
+          </button>
           <button
             onClick={() => setShowImport(true)}
             className="hidden min-h-11 rounded-xl border border-blue-200 px-4 text-sm font-medium text-blue-700 hover:bg-blue-50 md:block"

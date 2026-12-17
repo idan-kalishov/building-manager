@@ -18,6 +18,7 @@ import type { Lead, LeadStatus, LeadPriority } from "../types";
 import LeadFormModal from "../components/leads/LeadFormModal";
 import LeadDetailModal from "../components/leads/LeadDetailModal";
 import LeadNotesModal from "../components/leads/LeadNotesModal";
+import { exportLeadsToExcel } from "../lib/exportToExcel";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -966,6 +967,13 @@ export default function Leads({
           onChange={handleExcelUpload}
           className="hidden"
         />
+        <button
+          type="button"
+          onClick={() => exportLeadsToExcel(leads, title)}
+          className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 text-sm font-medium"
+        >
+          📊 ייצוא לאקסל
+        </button>
         <button
           type="button"
           disabled={importing}

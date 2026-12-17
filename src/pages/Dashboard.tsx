@@ -16,6 +16,7 @@ import BuildingAddressInput from "../components/BuildingAddressInput";
 import DueDatePicker from "../components/DueDatePicker";
 import { subscribeBuildings } from "../lib/buildings.service";
 import { useBuildingsStore } from "../store/buildingsStore";
+import { exportTasksToExcel } from "../lib/exportToExcel";
 
 const PRIORITY_CONFIG: Record<
   TaskPriority,
@@ -674,6 +675,18 @@ export default function Dashboard({
             {f.label} ({taskFilterCounts[f.id]})
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() =>
+            exportTasksToExcel(
+              pageTasks,
+              taskType === "field" ? "משימות שטח" : "משימות",
+            )
+          }
+          className="bg-green-600 text-white px-3 py-1.5 rounded-lg hover:bg-green-700 text-sm font-medium"
+        >
+          📊 ייצוא לאקסל
+        </button>
         <button
           onClick={() => openAdd()}
           className="mr-auto bg-blue-600 text-white px-4 py-1.5 rounded-lg hover:bg-blue-700 text-sm font-medium"

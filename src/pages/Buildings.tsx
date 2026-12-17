@@ -4,6 +4,7 @@ import { subscribeBuildings, deleteBuilding } from "../lib/buildings.service";
 import { useBuildingsStore } from "../store/buildingsStore";
 import BuildingFormModal from "../components/buildings/BuildingFormModal";
 import type { Building } from "../types";
+import { exportBuildingsToExcel } from "../lib/exportToExcel";
 
 export default function Buildings() {
   const { buildings, setBuildings } = useBuildingsStore();
@@ -31,15 +32,24 @@ export default function Buildings() {
     <div dir="rtl">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">🏢 בניינים</h1>
-        <button
-          onClick={() => {
-            setEditing(null);
-            setShowModal(true);
-          }}
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-        >
-          + הוסף בניין
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => exportBuildingsToExcel(buildings)}
+            className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+          >
+            📊 ייצוא לאקסל
+          </button>
+          <button
+            onClick={() => {
+              setEditing(null);
+              setShowModal(true);
+            }}
+            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
+          >
+            + הוסף בניין
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-2">

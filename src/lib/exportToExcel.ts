@@ -1,5 +1,173 @@
 import * as XLSX from "xlsx";
-import type { Building } from "../types";
+import type { Building, Lead, Supplier, Task } from "../types";
+
+function downloadJsonSheet(
+  rows: Record<string, unknown>[],
+  sheetName: string,
+  fileName: string,
+) {
+  const workbook = XLSX.utils.book_new();
+  const worksheet = XLSX.utils.json_to_sheet(rows);
+  worksheet["!sheetViews"] = [{ rightToLeft: true }];
+  worksheet["!cols"] = Object.keys(rows[0] || {}).map((key) => ({
+    wch: Math.max(15, Math.min(50, key.length + 10)),
+  }));
+  XLSX.utils.book_append_sheet(workbook, worksheet, sheetName.slice(0, 31));
+  XLSX.writeFile(workbook, fileName);
+}
+
+export function exportTasksToExcel(tasks: Task[], title = "משימות") {
+  const workbook = XLSX.utils.book_new();
+  const buildingGroups = new Map<string, Task[]>();
+
+  for (const task of tasks) {
+    const building = task.buildingAddress?.trim() || "מיקום / בניין לא צוין";
+    const group = buildingGroups.get(building) || [];
+    group.push(task);
+    buildingGroups.set(building, group);
+  }
+
+  const sortedGroups = [...buildingGroups.entries()].sort(([a], [b]) =>
+    a.localeCompare(b, "he"),
+  );
+
+  const headers = [
+    "כותרת",
+    "סטטוס",
+    "סוג",
+    "תאריך יעד",
+    "עדיפות",
+    "פירוט",
+    "ספק",
+    "אנשי קשר",
+    "הערות",
+    "עדכונים",
+  ];
+
+  const toRow = (task: Task) => [
+    task.title,
+    task.done ? "הושלמה" : "פתוחה",
+    task.taskType === "field" ? "משימת שטח" : "משימה רגילה",
+    task.dueDate || "",
+    task.priority === "high"
+      ? "גבוהה"
+      : task.priority === "low"
+        ? "נמוכה"
+        : "בינונית",
+    task.description || "",
+    task.supplierName || "",
+    (task.contactPersons || [])
+      .map((person) =>
+        [person.name, person.phone, person.role, person.notes]
+          .filter(Boolean)
+          .join(" | "),
+      )
+      .join(" ; "),
+    task.notes || "",
+    (task.updates || [])
+      .map(
+        (update) =>
+          `${update.timestamp || ""} - ${update.technician}: ${update.message}`,
+      )
+      .join(" ; "),
+  ];
+
+  for (const [building, group] of sortedGroups) {
+    const openTasks = group.filter((task) => !task.done);
+    const completedTasks = group.filter((task) => task.done);
+    const wsData: (string | number)[][] = [
+      [`בניין / מיקום: ${building}`],
+      [`פתוחות (${openTasks.length})`],
+      headers,
+      ...openTasks.map(toRow),
+      [],
+      [`הושלמו (${completedTasks.length})`],
+      headers,
+      ...completedTasks.map(toRow),
+    ];
+
+    const worksheet = XLSX.utils.aoa_to_sheet(wsData);
+    worksheet["!sheetViews"] = [{ rightToLeft: true }];
+    worksheet["!cols"] = [
+      { wch: 38 },
+      { wch: 12 },
+      { wch: 16 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 40 },
+      { wch: 24 },
+      { wch: 32 },
+      { wch: 32 },
+      { wch: 50 },
+    ];
+    const safeSheetName = building
+      .replace(/[\\/*?:[\]]/g, " ")
+      .trim()
+      .slice(0, 31);
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      safeSheetName || "משימות",
+    );
+  }
+
+  XLSX.writeFile(
+    workbook,
+    `${title}_${new Date().toLocaleDateString("he-IL")}.xlsx`,
+  );
+}
+
+export function exportLeadsToExcel(leads: Lead[], title = "לידים") {
+  const rows = leads.map((lead) => ({
+    "שם": lead.name,
+    "כתובת": lead.address || "",
+    "טלפון": lead.phone || "",
+    "אימייל": lead.email || "",
+    "חברה נוכחית": lead.currentCompany || "",
+    "עלות נוכחית": lead.currentCost ?? "",
+    "תאריך הצעה": lead.proposalDate || "",
+    "הצעה אושרה": lead.proposalConfirmed ? "כן" : "לא",
+    "תאריך מעקב": lead.followUpDate || "",
+    "הערות מעקב": lead.followUpNotes || "",
+    "עלות ניהול": lead.managementCost ?? "",
+    "עלות ניקיון": lead.cleaningCost || "",
+    "עלות גינון": lead.gardeningCost || "",
+    "סטטוס": lead.status,
+    "עדיפות": lead.priority || "",
+    "אנשי קשר": (lead.contactPersons || [])
+      .map((person) => [person.name, person.phone, person.role, person.notes].filter(Boolean).join(" | "))
+      .join(" ; "),
+    "הערות": lead.notes || "",
+    "הערות יומן": (lead.notesList || [])
+      .map((note) => `${note.timestamp || note.createdAt || ""}: ${note.text || note.message || ""}`)
+      .join(" ; "),
+  }));
+
+  downloadJsonSheet(rows, title, `${title}_${new Date().toLocaleDateString("he-IL")}.xlsx`);
+}
+
+export function exportSuppliersToExcel(suppliers: Supplier[], title = "ספקים") {
+  const rows = suppliers.map((supplier) => ({
+    "שם": supplier.name,
+    "תחום": supplier.category,
+    "איש קשר": supplier.contactPerson || "",
+    "טלפון": supplier.phone,
+    "טלפון חלופי": supplier.alternatePhone || "",
+    "אימייל": supplier.email || "",
+    "כתובת": supplier.address || "",
+    "אתר": supplier.website || "",
+    "ציונים": (supplier.qualities || []).join(", "),
+    "רכב": supplier.vehicle || "",
+    "אזורי שירות": (supplier.serviceAreas || []).join(", "),
+    "דירוג": supplier.rating ?? "",
+    "הערות": supplier.notes || "",
+    "שירותים": (supplier.services || [])
+      .map((service) => `${service.serviceName}: ${service.price ?? ""}`)
+      .join(" ; "),
+  }));
+
+  downloadJsonSheet(rows, title, `${title}_${new Date().toLocaleDateString("he-IL")}.xlsx`);
+}
 
 export function exportBuildingsToExcel(buildings: Building[]) {
   const workbook = XLSX.utils.book_new();
@@ -377,6 +545,7 @@ export function exportBuildingsToExcel(buildings: Building[]) {
 
     const ws = XLSX.utils.aoa_to_sheet(wsData);
 
+    ws["!sheetViews"] = [{ rightToLeft: true }];
     ws["!cols"] = [{ wch: 35 }, { wch: 45 }];
 
     // כותרות עיקריות — כחול כהה עם טקסט לבן
