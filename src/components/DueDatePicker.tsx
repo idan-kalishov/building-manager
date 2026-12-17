@@ -122,6 +122,13 @@ export default function DueDatePicker({
           role="dialog"
           aria-label="בחירת תאריך יעד"
           dir="rtl"
+          onKeyDownCapture={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            event.stopPropagation();
+            onChange(today);
+            setOpen(false);
+          }}
           onTouchStart={(event) => {
             ignoreNextDayClick.current = false;
             const touch = event.touches[0];

@@ -78,6 +78,14 @@ function formatTaskDate(dateStr: string) {
   return `${day}-${month}-${year}`;
 }
 
+function getTodayDateString() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function formatTaskCreatedAt(value: unknown) {
   let date: Date;
 
@@ -166,6 +174,7 @@ export default function Dashboard({
     setEditing(null);
     setForm({
       ...EMPTY_TASK,
+      dueDate: getTodayDateString(),
       ...(buildingAddress ? { buildingAddress } : {}),
     });
     setContactPersons([]);
